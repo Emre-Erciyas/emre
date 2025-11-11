@@ -1,0 +1,118 @@
+package email_test
+
+import (
+	"os"
+	"testing"
+
+	"{{.ProjectName}}/pkg/email"
+
+	"github.com/joho/godotenv"
+)
+
+// TestMessageIDEncoding tests that message IDs with angle brackets are properly encoded/decoded
+func TestMessageIDEncoding(t *testing.T) {
+	// Test cases with different message ID formats
+	testCases := []struct {
+		name      string
+		messageID string
+		expected  string
+	}{
+		{
+			name:      "Gmail style with angle brackets",
+			messageID: "<A0774421-8EC0-4804-AF51-5684CBBD4FD5@athlos.ai>",
+			expected:  "<A0774421-8EC0-4804-AF51-5684CBBD4FD5@athlos.ai>",
+		},
+		{
+			name:      "Outlook style without angle brackets",
+			messageID: "AM9PR07MB8570.eurprd07.prod.outlook.com",
+			expected:  "AM9PR07MB8570.eurprd07.prod.outlook.com",
+		},
+		{
+			name:      "Message ID with plus signs",
+			messageID: "<CAJ+z5QkQEAq6F_TgRqHGK7XvL5lKHPYJK@gmail.com>",
+			expected:  "<CAJ+z5QkQEAq6F_TgRqHGK7XvL5lKHPYJK@gmail.com>",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Test encoding
+			encoded := email.EncodeMessageIDForURL(tc.messageID)
+			t.Logf("Original: %s", tc.messageID)
+			t.Logf("Encoded: %s", encoded)
+
+			// Test decoding
+			decoded, err := email.DecodeMessageIDFromURL(encoded)
+			if err != nil {
+				t.Fatalf("Failed to decode message ID: %v", err)
+			}
+			t.Logf("Decoded: %s", decoded)
+
+			// Verify the round-trip works
+			if decoded != tc.expected {
+				t.Errorf("Expected %s, got %s", tc.expected, decoded)
+			}
+
+			// Verify no Unicode escape sequences in the decoded result
+			if decoded != tc.messageID {
+				t.Errorf("Round-trip failed: original %s != decoded %s", tc.messageID, decoded)
+			}
+		})
+	}
+}
+
+func TestExampleClient(t *testing.T) {
+	// Load .env file if present – ignore error if file is absent and rely on already-set env vars
+	err := godotenv.Load("../.env")
+	if err != nil {
+		t.Fatalf("Error loading .env file: %v", err)
+	}
+
+	emailAddr := os.Getenv("EMAIL")
+	emailPass := os.Getenv("EMAIL_PASSWORD")
+	imapHost := os.Getenv("IMAP_HOST")
+	imapPort := os.Getenv("IMAP_PORT")
+	smtpHost := os.Getenv("SMTP_HOST")
+	smtpPort := os.Getenv("SMTP_PORT")
+
+	if emailAddr == "" || emailPass == "" || imapHost == "" || imapPort == "" || smtpHost == "" || smtpPort == "" {
+		t.Skip("email environment variables not set; skipping test")
+	}
+
+	
+	// Create a new email client instance
+	client := email.NewClient()
+	
+	// Set email credentials and server settings
+	client.SetEmail(
+		emailAddr,
+		emailPass,
+		imapHost,
+		imapPort,
+		smtpHost,
+		smtpPort,
+	)
+	
+	// Pull latest 20 unread emails
+	emails, _, err := client.FetchEmails(0, 0)
+	if err != nil {
+		t.Fatalf("RefreshEmails returned error: %v", err)
+	}
+	
+	for _, e := range emails {
+		t.Logf("From: %v | Subject: %s | Date: %s", e.From, e.Subject, e.Date)
+	}
+	
+	// Send an email
+	_, err = client.SendEmail(
+		[]string{emailAddr, "emre@athlos.ai"},
+		"Test Subject31",
+		"This is a test email body...",
+		"",
+		[]string{},
+	)
+	if err != nil {
+		t.Fatalf("SendEmail returned error: %v", err)
+	}
+	
+}

@@ -1,0 +1,47 @@
+import { create } from 'zustand';
+import { usersRepository } from '../repositories/user_repository';
+import type { UsersResponse } from '../types/pocketbase_types';
+
+export interface UserStore {
+	loggedInUser: UsersResponse | null;
+	isInitializing: boolean; // True initially, and during initUser. False once initUser completes.
+	setLoggedInUser: (user: UsersResponse | null) => void;
+	resetUser: () => void;
+	initUser: () => Promise<void>;
+}
+
+export const useUserStore = create<UserStore>((set, get) => ({
+	loggedInUser: null,
+	isInitializing: true, // Assume we are initializing initially until initUser completes.
+
+	setLoggedInUser: (user) => {
+		// This is called after a login or registration. Initialization is now complete.
+		set({ loggedInUser: user, isInitializing: false });
+	},
+
+	resetUser: () => {
+		// This is called after logout. Initialization is now complete (no user).
+		set({ loggedInUser: null, isInitializing: false });
+	},
+
+	initUser: async () => {
+		if (!get().isInitializing) {
+			// If called again, ensure we reflect loading state
+			set({ isInitializing: true });
+		}
+		try {
+			const response = await usersRepository.getCurrentUser();
+			if (response.success && response.data) {
+				set({ loggedInUser: response.data });
+			} else {
+				set({ loggedInUser: null });
+			}
+		} catch (error) {
+			// Log the error or handle it as needed, but ensure loggedInUser is null
+			console.error('Error during initUser:', error);
+			set({ loggedInUser: null });
+		} finally {
+			set({ isInitializing: false }); // Always set isInitializing to false after attempt
+		}
+	},
+}));

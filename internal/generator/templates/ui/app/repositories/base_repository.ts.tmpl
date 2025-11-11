@@ -1,0 +1,343 @@
+import pb from '../services/pocketbase';
+import type { TypedPocketBase, Collections } from '../types/pocketbase_types';
+
+export interface RepositoryResponse<T> {
+	success: boolean;
+	message: string;
+	data: T | null;
+}
+
+export interface ListResponse<T> {
+	success: boolean;
+	message: string;
+	data: T[];
+	totalItems?: number;
+	page?: number;
+	perPage?: number;
+}
+
+export abstract class BaseRepository<TRecord, TResponse> {
+	protected pb: TypedPocketBase;
+	protected collectionName: Collections;
+
+	constructor(collectionName: Collections) {
+		this.pb = pb as TypedPocketBase;
+		this.collectionName = collectionName;
+	}
+
+	async create(data: Partial<TRecord>): Promise<RepositoryResponse<TResponse>> {
+		try {
+			const record = await this.pb
+				.collection(this.collectionName)
+				.create<TResponse>(data);
+			return {
+				success: true,
+				message: 'Record created successfully',
+				data: record,
+			};
+		} catch (error: any) {
+			console.error(`Error creating ${this.collectionName}:`, error);
+			return {
+				success: false,
+				message: error.message || `Failed to create ${this.collectionName}`,
+				data: null,
+			};
+		}
+	}
+
+	async createList(dataList: Partial<TRecord>[]): Promise<
+		RepositoryResponse<{
+			successCount: number;
+			createdRecords: TResponse[];
+			failedRecords: Partial<TRecord>[];
+			errors: string[];
+		}>
+	> {
+		if (dataList.length === 0) {
+			return {
+				success: true,
+				message: 'No records to create',
+				data: {
+					successCount: 0,
+					createdRecords: [],
+					failedRecords: [],
+					errors: [],
+				},
+			};
+		}
+
+		let successCount = 0;
+		const createdRecords: TResponse[] = [];
+		const failedRecords: Partial<TRecord>[] = [];
+		const errors: string[] = [];
+
+		const promises = dataList.map(async (data) => {
+			try {
+				const record = await this.pb
+					.collection(this.collectionName)
+					.create<TResponse>(data);
+				return { success: true as const, record, data };
+			} catch (error: any) {
+				console.error(`Error creating ${this.collectionName}:`, error);
+				return {
+					success: false as const,
+					error: error.message || `Failed to create ${this.collectionName}`,
+					data,
+				};
+			}
+		});
+
+		const results = await Promise.all(promises);
+
+		for (const result of results) {
+			if (result.success) {
+				successCount++;
+				createdRecords.push(result.record);
+			} else {
+				failedRecords.push(result.data);
+				errors.push(result.error);
+			}
+		}
+
+		const allSucceeded = failedRecords.length === 0;
+
+		return {
+			success: allSucceeded,
+			message: allSucceeded
+				? `Successfully created ${successCount} record${
+						successCount !== 1 ? 's' : ''
+				  }`
+				: `Created ${successCount} of ${dataList.length} records. ${failedRecords.length} failed.`,
+			data: { successCount, createdRecords, failedRecords, errors },
+		};
+	}
+
+	async getById(
+		id: string,
+		expand?: string
+	): Promise<RepositoryResponse<TResponse>> {
+		try {
+			const record = await this.pb
+				.collection(this.collectionName)
+				.getOne<TResponse>(id, {
+					expand,
+				});
+			return {
+				success: true,
+				message: 'Record retrieved successfully',
+				data: record,
+			};
+		} catch (error: any) {
+			console.error(`Error fetching ${this.collectionName} by id:`, error);
+			return {
+				success: false,
+				message: error.message || `Failed to fetch ${this.collectionName}`,
+				data: null,
+			};
+		}
+	}
+
+	async update(
+		id: string,
+		data: Partial<TRecord>,
+		expand?: string
+	): Promise<RepositoryResponse<TResponse>> {
+		try {
+			const record = await this.pb
+				.collection(this.collectionName)
+				.update<TResponse>(id, data, {
+					expand,
+				});
+			return {
+				success: true,
+				message: 'Record updated successfully',
+				data: record,
+			};
+		} catch (error: any) {
+			console.error(`Error updating ${this.collectionName}:`, error);
+			return {
+				success: false,
+				message: error.message || `Failed to update ${this.collectionName}`,
+				data: null,
+			};
+		}
+	}
+
+	async delete(id: string): Promise<RepositoryResponse<boolean>> {
+		try {
+			await this.pb.collection(this.collectionName).delete(id);
+			return {
+				success: true,
+				message: 'Record deleted successfully',
+				data: true,
+			};
+		} catch (error: any) {
+			console.error(`Error deleting ${this.collectionName}:`, error);
+			return {
+				success: false,
+				message: error.message || `Failed to delete ${this.collectionName}`,
+				data: null,
+			};
+		}
+	}
+
+	async massDelete(ids: string[]): Promise<
+		RepositoryResponse<{
+			successCount: number;
+			failedIds: string[];
+			errors: string[];
+		}>
+	> {
+		if (ids.length === 0) {
+			return {
+				success: true,
+				message: 'No records to delete',
+				data: { successCount: 0, failedIds: [], errors: [] },
+			};
+		}
+
+		let successCount = 0;
+		const failedIds: string[] = [];
+		const errors: string[] = [];
+
+		// Delete records one by one to handle partial failures gracefully
+		for (const id of ids) {
+			try {
+				await this.pb.collection(this.collectionName).delete(id);
+				successCount++;
+			} catch (error: any) {
+				console.error(
+					`Error deleting ${this.collectionName} with id ${id}:`,
+					error
+				);
+				failedIds.push(id);
+				errors.push(error.message || `Failed to delete record ${id}`);
+			}
+		}
+
+		const allSucceeded = failedIds.length === 0;
+
+		return {
+			success: allSucceeded,
+			message: allSucceeded
+				? `Successfully deleted ${successCount} record${
+						successCount !== 1 ? 's' : ''
+				  }`
+				: `Deleted ${successCount} of ${ids.length} records. ${failedIds.length} failed.`,
+			data: { successCount, failedIds, errors },
+		};
+	}
+
+	async getList(
+		options: {
+			page?: number;
+			perPage?: number;
+			sort?: string;
+			filter?: string;
+			expand?: string;
+		} = {}
+	): Promise<ListResponse<TResponse>> {
+		try {
+			const { page = 1, perPage = 50, sort, filter, expand } = options;
+
+			const result = await this.pb
+				.collection(this.collectionName)
+				.getList<TResponse>(page, perPage, {
+					sort,
+					filter,
+					expand,
+					requestKey: null,
+				});
+
+			return {
+				success: true,
+				message: 'Records retrieved successfully',
+				data: result.items,
+				totalItems: result.totalItems,
+				page: result.page,
+				perPage: result.perPage,
+			};
+		} catch (error: any) {
+			console.error(`Error fetching ${this.collectionName} list:`, error);
+			return {
+				success: false,
+				message: error.message || `Failed to fetch ${this.collectionName} list`,
+				data: [],
+			};
+		}
+	}
+
+	async getFullList(
+		options: {
+			batch?: number;
+			filter?: string;
+			sort?: string;
+			expand?: string;
+			requestKey?: string | null;
+		} = {}
+	): Promise<ListResponse<TResponse>> {
+		try {
+			const records = await this.pb
+				.collection(this.collectionName)
+				.getFullList<TResponse>(options);
+			return {
+				success: true,
+				message: 'All records retrieved successfully',
+				data: records,
+			};
+		} catch (error: any) {
+			console.error(`Error fetching full ${this.collectionName} list:`, error);
+			return {
+				success: false,
+				message:
+					error.message || `Failed to fetch full ${this.collectionName} list`,
+				data: [],
+			};
+		}
+	}
+
+	async search(
+		filters: string | Record<string, string> = {},
+		options: {
+			page?: number;
+			perPage?: number;
+			sort?: string;
+			expand?: string;
+		} = {}
+	): Promise<ListResponse<TResponse>> {
+		try {
+			const { page = 1, perPage = 50, sort, expand } = options;
+
+			let filter: string | undefined;
+
+			// If filters is a string, use it directly
+			if (typeof filters === 'string') {
+				filter = filters || undefined;
+			} else {
+				// If filters is an object, join the values with AND
+				const filterParts = Object.entries(filters)
+					.filter(
+						([, value]) => value !== undefined && value !== null && value !== ''
+					)
+					.map(([key, value]) => `${key} ~ "${value}"`);
+
+				filter = filterParts.length > 0 ? filterParts.join(' && ') : undefined;
+			}
+
+			return await this.getList({
+				page,
+				perPage,
+				sort,
+				filter,
+				expand,
+			});
+		} catch (error: any) {
+			console.error(`Error searching ${this.collectionName}:`, error);
+			return {
+				success: false,
+				message: error.message || `Failed to search ${this.collectionName}`,
+				data: [],
+			};
+		}
+	}
+}

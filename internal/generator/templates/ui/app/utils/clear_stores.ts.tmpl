@@ -1,0 +1,17 @@
+import type { NavigateFunction } from 'react-router';
+
+import { useUserStore } from '@/stores/user_store';
+import { useThemeStore } from '@/stores/theme_store';
+
+export const clearStores = async () => {
+	try {
+
+		useUserStore.getState().resetUser();
+		useThemeStore.getState().resetTheme();
+
+
+	} catch (error) {
+		console.error('Clear stores error:', error);
+		throw error;
+	}
+};

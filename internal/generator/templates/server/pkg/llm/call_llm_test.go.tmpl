@@ -1,0 +1,117 @@
+package llm
+
+import (
+	"strings"
+	"testing"	
+	"github.com/joho/godotenv"
+)
+
+func TestCallLLM(t *testing.T) {
+	err := godotenv.Load("../.env")
+	if err != nil {
+		t.Fatalf("Error loading .env file: %v", err)
+	}
+
+	tests := []struct {
+		name      string
+		input     string
+		modelName string
+		wantErr   bool
+		check     func(t *testing.T, response string)
+	}{
+		{
+			name:    "Simple question with default model",
+			input:   "What is 2+2? Just give me the number.",
+			wantErr: false,
+			check: func(t *testing.T, response string) {
+				if !strings.Contains(response, "4") {
+					t.Errorf("Expected response to contain '4', got: %s", response)
+				}
+			},
+		},
+		{
+			name:      "Simple question with specified model",
+			input:     "What is 3+3? Just give me the number.",
+			modelName: "gemini-1.5-pro",
+			wantErr:   false,
+			check: func(t *testing.T, response string) {
+				if !strings.Contains(response, "6") {
+					t.Errorf("Expected response to contain '6', got: %s", response)
+				}
+			},
+		},
+		{
+			name:    "Empty input",
+			input:   "",
+			wantErr: false,
+			check: func(t *testing.T, response string) {
+				if response == "" {
+					t.Error("Expected non-empty response for empty input")
+				}
+			},
+		},
+		{
+			name:    "Long input",
+			input:   "Please respond with 'OK' to confirm you received this message.",
+			wantErr: false,
+			check: func(t *testing.T, response string) {
+				if response == "" {
+					t.Error("Expected non-empty response")
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var response string
+			var err error
+			
+			if tt.modelName != "" {
+				response, err = CallLLM(tt.input, tt.modelName, "")
+			} else {
+				response, err = CallLLM(tt.input, "", "")
+			}
+			
+			if (err != nil) != tt.wantErr {
+				t.Errorf("CallLLM() error = %v, wantErr %v", err, tt.wantErr)
+				return
+			}
+			
+			if !tt.wantErr && tt.check != nil {
+				tt.check(t, response)
+			}
+		})
+	}
+}
+
+func TestCallLLMIntegration(t *testing.T) {
+	err := godotenv.Load("../.env")
+	if err != nil {
+		t.Fatalf("Error loading .env file: %v", err)
+	}
+
+	// Test that the API actually returns a response with default model
+	response, err := CallLLM("Say 'Hello, World!' and nothing else.", "", "")
+	if err != nil {
+		t.Fatalf("CallLLM() unexpected error: %v", err)
+	}
+
+	if response == "" {
+		t.Error("Expected non-empty response")
+	}
+
+	t.Logf("Response with default model: %s", response)
+
+	// Test with specific model
+	response2, err := CallLLM("Say 'Hello, Custom Model!' and nothing else.", "gemini-1.5-pro", "")
+	if err != nil {
+		t.Fatalf("CallLLM() with custom model unexpected error: %v", err)
+	}
+
+	if response2 == "" {
+		t.Error("Expected non-empty response with custom model")
+	}
+
+	t.Logf("Response with custom model: %s", response2)
+}

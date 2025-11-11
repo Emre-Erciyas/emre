@@ -1,0 +1,520 @@
+package email
+
+import (
+	"crypto/tls"
+	"fmt"
+	"html"
+	"io"
+	"net/smtp"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/emersion/go-imap"
+	"github.com/emersion/go-imap/client"
+	"github.com/emersion/go-message/mail"
+)
+
+// Address represents an email address.
+type Address struct {
+	// The personal name of the address.
+	PersonalName string
+	// The address.
+	MailboxName string
+	// The host name.
+	HostName string
+}
+
+// Address returns the formatted email address.
+func (a *Address) Address() string {
+	return fmt.Sprintf("%s@%s", a.MailboxName, a.HostName)
+}
+
+// Email represents an email message
+type Email struct {
+	// The message date.
+	Date time.Time
+	// The message subject.
+	Subject string
+	// The From header addresses.
+	From []*Address
+	// The message senders.
+	Sender []*Address
+	// The Reply-To header addresses.
+	ReplyTo []*Address
+	// The To header addresses.
+	To []*Address
+	// The Cc header addresses.
+	Cc []*Address
+	// The Bcc header addresses.
+	Bcc []*Address
+	// The In-Reply-To header. Contains the parent Message-Id.
+	InReplyTo string
+	// The Message-Id header.
+	MessageId string
+	// The References header. List of parent message ids forming the thread.
+	References []string
+	// The message body.
+	Body string
+	// The UID of the message in the mailbox
+	UID uint32
+	// Whether the message has been seen
+	Seen bool
+}
+
+// MailboxStatus represents the current status of a mailbox
+type MailboxStatus struct {
+	// The UIDVALIDITY value of the mailbox
+	UIDValidity uint32
+	// The next UID value that will be assigned
+	UIDNext uint32
+	// The highest mod-sequence value in the mailbox (if CONDSTORE is supported)
+	HighestModSeq uint64
+	// Total number of messages in the mailbox
+	Messages uint32
+}
+
+func (e *Email) String() string {
+	var from string
+	if len(e.From) > 0 {
+		from = fmt.Sprintf("%s <%s>", e.From[0].PersonalName, e.From[0].Address())
+	}
+	var to []string
+	for _, addr := range e.To {
+		to = append(to, fmt.Sprintf("%s <%s>", addr.PersonalName, addr.Address()))
+	}
+	return fmt.Sprintf("From: %s, To: %s, Subject: %s, Date: %s", from, strings.Join(to, ", "), e.Subject, e.Date)
+} 
+
+// Client represents an email client instance
+type Client struct {
+	email    string
+	password string
+	imapHost string
+	imapPort string
+	smtpHost string
+	smtpPort string
+	mu       sync.RWMutex
+}
+
+// NewClient creates a new email client instance
+func NewClient() *Client {
+	return &Client{}
+}
+
+// SetEmail configures the email credentials and server settings
+func (c *Client) SetEmail(email, password, imapHost, imapPort, smtpHost, smtpPort string) {
+
+	c.email = email
+	c.password = password
+	c.imapHost = imapHost
+	c.imapPort = imapPort
+	c.smtpHost = smtpHost
+	c.smtpPort = smtpPort
+}
+
+// FetchEmails fetches emails from the inbox
+// If lastUID is 0, it fetches all emails (initial sync)
+// If lastUID > 0, it fetches only emails with UID > lastUID (incremental sync)
+// Returns the fetched emails and the current mailbox status
+func (c *Client) FetchEmails(lastUID uint32, uidValidity uint32) ([]Email, *MailboxStatus, error) {
+	return c.FetchEmailsFromFolder("INBOX", lastUID, uidValidity)
+}
+
+// FetchEmailsFromFolder fetches emails from a specific folder
+// If lastUID is 0, it fetches all emails (initial sync)
+// If lastUID > 0, it fetches only emails with UID > lastUID (incremental sync)
+// Returns the fetched emails and the current mailbox status
+func (c *Client) FetchEmailsFromFolder(folder string, lastUID uint32, uidValidity uint32) ([]Email, *MailboxStatus, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	
+	if c.email == "" || c.password == "" {
+		return nil, nil, fmt.Errorf("email credentials not set")
+	}
+	
+	// Connect to IMAP server
+	imapClient, err := client.DialTLS(fmt.Sprintf("%s:%s", c.imapHost, c.imapPort), nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to connect to IMAP server: %w", err)
+	}
+	defer imapClient.Logout()
+	
+	// Login
+	if err := imapClient.Login(c.email, c.password); err != nil {
+		return nil, nil, fmt.Errorf("failed to login: %w", err)
+	}
+	
+	// Select folder
+	mbox, err := imapClient.Select(folder, false)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to select folder %s: %w", folder, err)
+	}
+	
+	// Create mailbox status
+	status := &MailboxStatus{
+		UIDValidity: mbox.UidValidity,
+		UIDNext:     mbox.UidNext,
+		Messages:    mbox.Messages,
+	}
+	
+	// Check if UIDVALIDITY has changed (mailbox was recreated)
+	if uidValidity != 0 && uidValidity != mbox.UidValidity {
+		// UIDVALIDITY changed, need to do a full resync
+		lastUID = 0
+	}
+	
+	// Determine UID range to fetch
+	var uidSet *imap.SeqSet
+	if lastUID == 0 {
+		// Initial sync: fetch all messages
+		if mbox.Messages == 0 {
+			return []Email{}, status, nil
+		}
+		uidSet = new(imap.SeqSet)
+		uidSet.AddRange(1, mbox.UidNext-1)
+	} else {
+		// Incremental sync: fetch messages with UID > lastUID
+		if lastUID >= mbox.UidNext-1 {
+			// No new messages
+			return []Email{}, status, nil
+		}
+		uidSet = new(imap.SeqSet)
+		uidSet.AddRange(lastUID+1, mbox.UidNext-1)
+	}
+	
+	// Fetch messages by UID
+	messages := make(chan *imap.Message, 100)
+	messageSection := &imap.BodySectionName{}
+	items := []imap.FetchItem{imap.FetchEnvelope, imap.FetchUid, imap.FetchFlags, messageSection.FetchItem()}
+	done := make(chan error, 1)
+	go func() {
+		done <- imapClient.UidFetch(uidSet, items, messages)
+	}()
+	
+	var emails []Email
+	for msg := range messages {
+		if msg.Envelope != nil {
+			email := Email{
+				Date:       msg.Envelope.Date,
+				Subject:    msg.Envelope.Subject,
+				From:       convertAddresses(msg.Envelope.From),
+				Sender:     convertAddresses(msg.Envelope.Sender),
+				ReplyTo:    convertAddresses(msg.Envelope.ReplyTo),
+				To:         convertAddresses(msg.Envelope.To),
+				Cc:         convertAddresses(msg.Envelope.Cc),
+				Bcc:        convertAddresses(msg.Envelope.Bcc),
+				InReplyTo:  msg.Envelope.InReplyTo,
+				MessageId:  msg.Envelope.MessageId,
+				References: nil,
+				UID:        msg.Uid,
+				Seen:       false,
+			}
+			
+			// Check if message is seen
+			for _, flag := range msg.Flags {
+				if flag == imap.SeenFlag {
+					email.Seen = true
+					break
+				}
+			}
+			
+			// Get body using the requested section
+			if bodyReader := msg.GetBody(messageSection); bodyReader != nil {
+				mr, err := mail.CreateReader(bodyReader)
+				if err == nil {
+					// Extract "References" header
+					if refsHeader, errRef := mr.Header.Text("References"); errRef == nil && refsHeader != "" {
+						email.References = strings.Fields(refsHeader)
+					}
+
+					var plainBody string
+					var htmlBody string
+					for {
+						p, err := mr.NextPart()
+						if err != nil {
+							break
+						}
+						switch h := p.Header.(type) {
+						case *mail.InlineHeader:
+							contentType := strings.ToLower(h.Get("Content-Type"))
+							b := new(strings.Builder)
+							if _, err := io.Copy(b, p.Body); err == nil {
+								if strings.HasPrefix(contentType, "text/plain") {
+									plainBody = b.String()
+								} else if strings.HasPrefix(contentType, "text/html") {
+									htmlBody = b.String()
+								}
+							}
+						}
+					}
+					if plainBody != "" {
+						email.Body = plainBody
+					} else if htmlBody != "" {
+						email.Body = stripHTML(htmlBody)
+					}
+				}
+			}
+			
+			emails = append(emails, email)
+		}
+	}
+	
+	if err := <-done; err != nil {
+		return nil, nil, fmt.Errorf("failed to fetch messages: %w", err)
+	}
+	
+	return emails, status, nil
+}
+
+// convertAddresses converts imap.Address to our Address type
+func convertAddresses(imapAddrs []*imap.Address) []*Address {
+	if imapAddrs == nil {
+		return nil
+	}
+	addrs := make([]*Address, len(imapAddrs))
+	for i, a := range imapAddrs {
+		if a != nil {
+			addrs[i] = &Address{
+				PersonalName: a.PersonalName,
+				MailboxName:  a.MailboxName,
+				HostName:     a.HostName,
+			}
+		}
+	}
+	return addrs
+}
+
+// stripHTML converts an HTML string to plain text by removing tags and unescaping entities.
+func stripHTML(input string) string {
+	if input == "" {
+		return ""
+	}
+
+	s := input
+
+	// Replace <br>, <p>, and similar tags with newlines to retain structure
+	reLineBreaks := regexp.MustCompile(`(?i)<\s*(br|/p|/div|/h[1-6])[^>]*?>`)
+	s = reLineBreaks.ReplaceAllString(s, "\n")
+
+	// Remove script and style blocks entirely
+	reScripts := regexp.MustCompile(`(?is)<(script|style)[^>]*?>.*?</\s*\1>`)
+	s = reScripts.ReplaceAllString(s, "")
+
+	// Remove all remaining tags
+	reTags := regexp.MustCompile(`(?s)<[^>]+>`)
+	s = reTags.ReplaceAllString(s, "")
+
+	// Unescape any HTML entities
+	s = html.UnescapeString(s)
+
+	// Normalize whitespace
+	s = strings.TrimSpace(s)
+	reSpaces := regexp.MustCompile(`\s+`)
+	s = reSpaces.ReplaceAllString(s, " ")
+
+	return s
+}
+
+// SendEmail sends an email with optional threading headers and returns the message ID
+func (c *Client) SendEmail(to []string, subject, body, inReplyTo string, references []string) (string, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	
+	if c.email == "" || c.password == "" {
+		return "", fmt.Errorf("email credentials not set")
+	}
+	
+	// Prepare message
+	from := c.email
+	msg := fmt.Appendf(nil, "From: %s\r\n", from)
+	msg = fmt.Appendf(msg, "To: %s\r\n", strings.Join(to, ", "))
+	msg = fmt.Appendf(msg, "Subject: %s\r\n", subject)
+	
+	// Add threading headers if provided
+	if inReplyTo != "" {
+		msg = fmt.Appendf(msg, "In-Reply-To: %s\r\n", inReplyTo)
+	}
+	if len(references) > 0 {
+		msg = fmt.Appendf(msg, "References: %s\r\n", strings.Join(references, " "))
+	}
+	
+	// Add Message-ID header
+	messageID := fmt.Sprintf("<%d.%s@%s>", time.Now().Unix(), strings.ReplaceAll(c.email, "@", "."), c.smtpHost)
+	msg = fmt.Appendf(msg, "Message-Id: %s\r\n", messageID)
+	msg = fmt.Appendf(msg, "Date: %s\r\n", time.Now().Format(time.RFC1123Z))
+	
+	msg = append(msg, []byte("\r\n")...)
+	msg = append(msg, []byte(body)...)
+	
+	// Set up authentication
+	auth := smtp.PlainAuth("", c.email, c.password, c.smtpHost)
+	
+	// TLS config
+	tlsConfig := &tls.Config{
+		ServerName: c.smtpHost,
+	}
+	
+	var smtpClient *smtp.Client
+
+	// Port 465 uses implicit TLS, port 587 uses STARTTLS, port 25 is usually plain
+	if c.smtpPort == "465" {
+		// Direct TLS connection for port 465
+		conn, err := tls.Dial("tcp", fmt.Sprintf("%s:%s", c.smtpHost, c.smtpPort), tlsConfig)
+		if err != nil {
+			return "", fmt.Errorf("failed to connect to SMTP server: %w", err)
+		}
+		defer conn.Close()
+
+		smtpClient, err = smtp.NewClient(conn, c.smtpHost)
+		if err != nil {
+			return "", fmt.Errorf("failed to create SMTP client: %w", err)
+		}
+	} else {
+		// Plain connection with optional STARTTLS for ports 587, 25
+		var err error
+		smtpClient, err = smtp.Dial(fmt.Sprintf("%s:%s", c.smtpHost, c.smtpPort))
+		if err != nil {
+			return "", fmt.Errorf("failed to connect to SMTP server: %w", err)
+		}
+
+		// Try STARTTLS if available (common for port 587)
+		if ok, _ := smtpClient.Extension("STARTTLS"); ok {
+			if err := smtpClient.StartTLS(tlsConfig); err != nil {
+				// STARTTLS failed, continue without it (some servers don't require it)
+			}
+		}
+	}
+	defer smtpClient.Close()
+
+	// Authenticate
+	if err := smtpClient.Auth(auth); err != nil {
+		return "", fmt.Errorf("failed to authenticate: %w", err)
+	}
+	
+	// Set sender and recipients
+	if err := smtpClient.Mail(from); err != nil {
+		return "", fmt.Errorf("failed to set sender: %w", err)
+	}
+	
+	for _, recipient := range to {
+		if err := smtpClient.Rcpt(recipient); err != nil {
+			return "", fmt.Errorf("failed to set recipient %s: %w", recipient, err)
+		}
+	}
+	
+	// Send message body
+	w, err := smtpClient.Data()
+	if err != nil {
+		return "", fmt.Errorf("failed to get data writer: %w", err)
+	}
+	
+	_, err = w.Write(msg)
+	if err != nil {
+		return "", fmt.Errorf("failed to write message: %w", err)
+	}
+	
+	err = w.Close()
+	if err != nil {
+		return "", fmt.Errorf("failed to close data writer: %w", err)
+	}
+	
+	if err := smtpClient.Quit(); err != nil {
+		return "", fmt.Errorf("failed to quit SMTP client: %w", err)
+	}
+	
+	return messageID, nil
+}
+
+// EncodeMessageIDForURL properly encodes a message ID for use in URLs
+// This preserves + characters which are common in Gmail message IDs
+func EncodeMessageIDForURL(messageID string) string {
+	return url.PathEscape(messageID)
+}
+
+// DecodeMessageIDFromURL properly decodes a message ID from a URL path
+// This preserves + characters which are common in Gmail message IDs
+func DecodeMessageIDFromURL(encodedMessageID string) (string, error) {
+	return url.PathUnescape(encodedMessageID)
+}
+
+// GetSentFolderName determines the correct sent folder name based on the email provider
+// Gmail uses "[Gmail]/Sent Mail" (English) or "[Gmail]/Gönderilen Postalar" (Turkish)
+// Outlook uses "Sent Items" (English) or "Gönderilmiş Öğeler" (Turkish)
+func (c *Client) GetSentFolderName() (string, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	
+	if c.email == "" || c.password == "" {
+		return "", fmt.Errorf("email credentials not set")
+	}
+	
+	// Connect to IMAP server
+	imapClient, err := client.DialTLS(fmt.Sprintf("%s:%s", c.imapHost, c.imapPort), nil)
+	if err != nil {
+		return "", fmt.Errorf("failed to connect to IMAP server: %w", err)
+	}
+	defer imapClient.Logout()
+	
+	// Login
+	if err := imapClient.Login(c.email, c.password); err != nil {
+		return "", fmt.Errorf("failed to login: %w", err)
+	}
+	
+	// List all folders
+	mailboxes := make(chan *imap.MailboxInfo, 10)
+	done := make(chan error, 1)
+	go func() {
+		done <- imapClient.List("", "*", mailboxes)
+	}()
+	
+	// Common sent folder names for different providers and languages
+	sentFolderVariants := []string{
+		// Gmail English
+		"[Gmail]/Sent Mail",
+		// Gmail Turkish
+		"[Gmail]/Gönderilen Postalar",
+		"[Gmail]/Gönderilmiş Postalar",
+		// Outlook/Hotmail English
+		"Sent Items",
+		"Sent",
+		// Outlook/Hotmail Turkish
+		"Gönderilmiş Öğeler",
+		"Gönderilmiş",
+		"Gönderilen Öğeler",
+		// Generic
+		"SENT",
+		"Sent Messages",
+	}
+	
+	allFolders := []string{}
+	for mbox := range mailboxes {
+		allFolders = append(allFolders, mbox.Name)
+		// Check if this folder matches any known sent folder variant
+		for _, variant := range sentFolderVariants {
+			if strings.EqualFold(mbox.Name, variant) {
+				return mbox.Name, nil
+			}
+		}
+	}
+	
+	if err := <-done; err != nil {
+		return "", fmt.Errorf("failed to list folders: %w", err)
+	}
+	
+	// If no sent folder found, return error with available folders
+	return "", fmt.Errorf("sent folder not found. Available folders: %v", allFolders)
+}
+
+// FetchSentEmails fetches emails from the sent folder
+// This method automatically detects the correct sent folder name
+func (c *Client) FetchSentEmails(lastUID uint32, uidValidity uint32) ([]Email, *MailboxStatus, error) {
+	sentFolder, err := c.GetSentFolderName()
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to determine sent folder: %w", err)
+	}
+	
+	return c.FetchEmailsFromFolder(sentFolder, lastUID, uidValidity)
+}

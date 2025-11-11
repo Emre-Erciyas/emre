@@ -1,0 +1,225 @@
+package llm
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/sashabaranov/go-openai"
+)
+
+func CallLLM(input string, modelName string, provider string) (string, error) {
+	// Use explicit provider if provided, otherwise determine from model name for backward compatibility
+	if provider != "" {
+		switch provider {
+		case "openai":
+			return callOpenAI(input, modelName)
+		case "gemini":
+			return callGemini(input, modelName)
+		case "anthropic":
+			return callAnthropic(input, modelName)
+		default:
+			return "", fmt.Errorf("unsupported provider: %s", provider)
+		}
+	}
+	
+	// Fallback: determine provider based on model name for backward compatibility
+	if strings.HasPrefix(modelName, "gpt-") || strings.HasPrefix(modelName, "o1-") {
+		return callOpenAI(input, modelName)
+	}
+	if strings.HasPrefix(modelName, "claude-") {
+		return callAnthropic(input, modelName)
+	}
+	return callGemini(input, modelName)
+}
+
+func callOpenAI(input string, modelName string) (string, error) {
+	apiKey := os.Getenv("OPENAI_API_KEY")
+	if apiKey == "" {
+		return "", fmt.Errorf("OPENAI_API_KEY environment variable not set")
+	}
+
+	// Default model name
+	model := "gpt-4o-mini"
+	if modelName != "" {
+		model = modelName
+	}
+
+	client := openai.NewClient(apiKey)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
+	defer cancel()
+
+	resp, err := client.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
+		Model: model,
+		Messages: []openai.ChatCompletionMessage{
+			{
+				Role:    openai.ChatMessageRoleUser,
+				Content: input,
+			},
+		},
+	})
+
+	if err != nil {
+		return "", fmt.Errorf("error calling OpenAI API: %w", err)
+	}
+
+	if len(resp.Choices) == 0 {
+		return "", fmt.Errorf("no response from OpenAI API")
+	}
+
+	return resp.Choices[0].Message.Content, nil
+}
+
+func callGemini(input string, modelName string) (string, error) {
+	apiKey := os.Getenv("GEMINI_API_KEY")
+	if apiKey == "" {
+		return "", fmt.Errorf("GEMINI_API_KEY environment variable not set")
+	}
+
+	// Default model name
+	model := "gemini-2.5-pro"
+	if modelName != "" {
+		model = modelName
+	}
+
+	// Build request payload expected by the Gemini REST API.
+	reqBody := map[string]any{
+		"contents": []map[string]any{
+			{
+				"parts": []map[string]string{
+					{"text": input},
+				},
+			},
+		},
+	}
+
+	bodyBytes, err := json.Marshal(reqBody)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal request body: %w", err)
+	}
+
+	// Create HTTP request with specified model.
+	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
+	httpReq, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return "", fmt.Errorf("failed to create request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	// Use http.Client with timeout for safety.
+	client := &http.Client{Timeout: 300 * time.Second}
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return "", fmt.Errorf("error calling Gemini API: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		respBytes, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("Gemini API returned status %d: %s", resp.StatusCode, string(respBytes))
+	}
+
+	// Expected response schema (trimmed to needed fields).
+	var respBody struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&respBody); err != nil {
+		return "", fmt.Errorf("failed to decode Gemini response: %w", err)
+	}
+
+	if len(respBody.Candidates) == 0 || len(respBody.Candidates[0].Content.Parts) == 0 {
+		return "", fmt.Errorf("no response from Gemini API")
+	}
+
+	return respBody.Candidates[0].Content.Parts[0].Text, nil
+}
+
+func callAnthropic(input string, modelName string) (string, error) {
+	apiKey := os.Getenv("ANTHROPIC_API_KEY")
+	if apiKey == "" {
+		return "", fmt.Errorf("ANTHROPIC_API_KEY environment variable not set")
+	}
+
+	// Default model name
+	model := "claude-sonnet-4-5"
+	if modelName != "" {
+		model = modelName
+	}
+	// Build request payload expected by the Anthropic Messages API
+	reqBody := map[string]any{
+		"model": model,
+		"max_tokens": 4096,
+		"messages": []map[string]string{
+			{
+				"role": "user",
+				"content": input,
+			},
+		},
+	}
+
+	bodyBytes, err := json.Marshal(reqBody)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal request body: %w", err)
+	}
+
+	// Create HTTP request
+	url := "https://api.anthropic.com/v1/messages"
+	httpReq, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return "", fmt.Errorf("failed to create request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-api-key", apiKey)
+	httpReq.Header.Set("anthropic-version", "2023-06-01")
+
+	// Use http.Client with timeout for safety
+	client := &http.Client{Timeout: 300 * time.Second}
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return "", fmt.Errorf("error calling Anthropic API: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		respBytes, _ := io.ReadAll(resp.Body)
+		return "", fmt.Errorf("Anthropic API returned status %d: %s", resp.StatusCode, string(respBytes))
+	}
+
+	// Expected response schema
+	var respBody struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&respBody); err != nil {
+		return "", fmt.Errorf("failed to decode Anthropic response: %w", err)
+	}
+
+	if len(respBody.Content) == 0 {
+		return "", fmt.Errorf("no response from Anthropic API")
+	}
+
+	// Find the first text content
+	for _, content := range respBody.Content {
+		if content.Type == "text" {
+			return content.Text, nil
+		}
+	}
+
+	return "", fmt.Errorf("no text content in Anthropic API response")
+}

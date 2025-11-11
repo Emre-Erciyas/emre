@@ -1,0 +1,19 @@
+import {
+	type RouteConfig,
+	index,
+	route,
+	layout,
+} from '@react-router/dev/routes';
+
+export default [
+	// RootLayout applies to all routes and handles initial user loading
+	layout('./layouts/RootLayout.tsx', [
+		// ProtectedRoute handles authentication for its children
+		layout('./layouts/ProtectedLayout.tsx', [
+			index('routes/home.tsx'), // Home is protected
+		
+		]),
+		// Auth route is not protected by ProtectedRoute, but is under RootLayout
+		route('/auth', 'routes/auth.tsx'),
+	]),
+] satisfies RouteConfig;

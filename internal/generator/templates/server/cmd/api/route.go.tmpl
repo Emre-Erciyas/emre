@@ -1,0 +1,16 @@
+package main
+
+import (
+	
+	"github.com/pocketbase/pocketbase"
+	"github.com/pocketbase/pocketbase/core"
+)
+
+// RegisterRoutes registers all custom API routes
+func RegisterRoutes(app *pocketbase.PocketBase) {
+	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
+		
+	
+		return se.Next()
+	})
+}

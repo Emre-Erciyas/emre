@@ -1,0 +1,121 @@
+server-start ss:
+	@cd server && go run ./cmd/api serve
+
+server-migration-create server-mc:
+	@cd server && go run ./cmd/api migrate create $(filter-out $@,$(MAKECMDGOALS))
+
+server-migrate-down server-md:
+	@cd server && val=$$(echo $(word 2, $(MAKECMDGOALS)) | grep -E '^[0-9]+$$' || echo 1); \
+	go run ./cmd/api migrate down $$val
+
+server-migrate-up server-mu:
+	@cd server && go run ./cmd/api migrate up
+
+migrate-all ma:
+	@cd server && go run ./cmd/api migrate collections
+
+history-sync hs:
+	@cd server && go run ./cmd/api migrate history-sync
+
+update-pricing-year upy:
+	@cd server && go run ./cmd/api update-pricing-year
+
+add-three-hours ath:
+	@cd server && go run ./cmd/api add-three-hours
+
+# server Testing commands
+server-test at:
+	@cd server && go test ./... -v
+
+server-test-email ate:
+	@cd server && go test ./email -v
+
+# Test price possibilities CLI (interactive)
+test-prices tp:
+	@cd server && go run ./cmd/test_prices/main.go
+
+# Clean LLM folders
+clean-llm cllm:
+	@echo "Cleaning LLM folders..."
+	@rm -rf server/llm_outputs/*
+	@rm -rf server/llm_prompts/*
+	@echo "LLM folders cleaned."
+
+# UI/Frontend commands
+ui-install uii:
+	@cd ui && npm install
+
+ui-dev ud:
+	@cd ui && npm run dev
+
+ui-build ub:
+	@cd ui && npm run build
+
+typegen tg:
+	@echo "Generating types..."
+	@mkdir -p ui/app/types
+	npx pocketbase-typegen --db ./server/pb_data/data.db --out ui/app/types/pocketbase_types.ts
+
+# Count lines of code
+count-lines cl:
+	@echo "Counting lines of code..."
+	@find . -name "*.go" -o -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" | \
+	grep -v node_modules | grep -v pb_data | \
+	xargs wc -l | tail -1
+
+# Count lines of code in migrations folder
+count-migrations cm:
+	@echo "Counting lines of code in migrations folder..."
+	@find server/migrations -name "*.go" | \
+	xargs wc -l | tail -1
+
+# Find unused exports (excluding layouts, routes, root.tsx, config files, and pocketbase types)
+unused-exports ue:
+	@echo "Finding unused exports..."
+	@cd ui && npx ts-prune | grep -v "app/layouts" | grep -v "app/routes" | grep -v "root.tsx" | grep -v "react_router.config" | grep -v "vite.config" | grep -v "pocketbase_types"
+
+# Count unused exports (excluding layouts, routes, root.tsx, config files, and pocketbase types)
+count-unused-exports cue:
+	@echo "Counting unused exports..."
+	@cd ui && npx ts-prune | grep -v "app/layouts" | grep -v "app/routes" | grep -v "root.tsx" | grep -v "react_router.config" | grep -v "vite.config" | grep -v "pocketbase_types" | wc -l
+
+tidy:
+	cd server && go mod tidy
+
+# Preview files that would be renamed from hyphens to underscores (dry-run)
+rename-hyphens-preview rhp:
+	@echo "Files that would be renamed:"
+	@echo "----------------------------"
+	@git ls-files | grep -v "migrations/" | grep "\-" | while read file; do \
+		dir=$$(dirname "$$file"); \
+		base=$$(basename "$$file"); \
+		new_base=$$(echo "$$base" | tr '-' '_'); \
+		if [ "$$base" != "$$new_base" ]; then \
+			new_file="$$dir/$$new_base"; \
+			echo "$$file -> $$new_file"; \
+		fi; \
+	done
+	@echo "----------------------------"
+	@echo "Run 'make rename-hyphens' or 'make rh' to actually rename these files."
+
+# Rename files with hyphens to underscores (respects .gitignore, excludes migrations)
+rename-hyphens rh:
+	@echo "Renaming files with hyphens to underscores..."
+	@git ls-files | grep -v "migrations/" | grep "\-" | while read file; do \
+		dir=$$(dirname "$$file"); \
+		base=$$(basename "$$file"); \
+		new_base=$$(echo "$$base" | tr '-' '_'); \
+		if [ "$$base" != "$$new_base" ]; then \
+			new_file="$$dir/$$new_base"; \
+			echo "Renaming: $$file -> $$new_file"; \
+			git mv "$$file" "$$new_file"; \
+		fi; \
+	done
+	@echo "Done! Files have been renamed and staged in git."
+
+server-dev ad:
+	@cd server && air -c config/air.toml
+
+# Catch-all for unknown targets
+%:
+	@:

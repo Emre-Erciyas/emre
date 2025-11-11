@@ -1,0 +1,117 @@
+import { useState } from 'react';
+import { useUserStore } from '@/stores/user_store';
+import type { UserStore } from '@/stores/user_store';
+import { usersRepository } from '@/repositories/user_repository';
+import type { UsersResponse } from '@/types/pocketbase_types';
+import { Navigate } from 'react-router';
+import LoginPage from '@/components/ui/login';
+
+export function meta() {
+	return [
+		{ title: '{{.ProjectName}}' },
+		{ name: 'description', content: 'Login or register for {{.ProjectName}}' },
+	];
+}
+
+export default function Auth() {
+	const loggedInUser = useUserStore(
+		(state: UserStore): UsersResponse | null => state.loggedInUser
+	);
+	const isInitializing = useUserStore(
+		(state: UserStore) => state.isInitializing
+	);
+	const setLoggedInUser = useUserStore((state) => state.setLoggedInUser);
+	const [isLoading, setIsLoading] = useState(false);
+	const [error, setError] = useState('');
+
+	if (isInitializing) {
+		return (
+			<div className="flex flex-col items-center justify-center min-h-screen p-5 bg-linear-to-br from-[#f6f8fb] to-[#e9edf3]">
+				<div className="bg-white p-6 rounded-2xl shadow-md w-full max-w-md">
+					<p className="text-center text-black">Loading session...</p>
+				</div>
+			</div>
+		);
+	}
+
+	if (loggedInUser) {
+		return <Navigate to="/" replace />;
+	}
+
+	const handleLogin = async (
+		email: string,
+		password: string,
+		remember: boolean
+	) => {
+		setIsLoading(true);
+		setError('');
+
+		const response = await usersRepository.login(email, password);
+		if (response.success && response.data) {
+			setLoggedInUser(response.data);
+		} else {
+			setError(response.message || 'Failed to login. Please try again.');
+			// You might want to show this error in the UI somehow
+			console.error('Login failed:', response.message);
+		}
+		setIsLoading(false);
+	};
+
+	const handleRegister = async (
+		email: string,
+		password: string,
+		passwordConfirm: string
+	) => {
+		setIsLoading(true);
+		setError('');
+
+		if (password !== passwordConfirm) {
+			setError('Passwords do not match');
+			setIsLoading(false);
+			return;
+		}
+
+		const response = await usersRepository.register({
+			email,
+			password,
+			passwordConfirm,
+			name: email.split('@')[0], // Use email prefix as name
+		});
+
+		if (response.success && response.data) {
+			// After successful registration, login the user
+			const loginResponse = await usersRepository.login(email, password);
+			if (loginResponse.success && loginResponse.data) {
+				setLoggedInUser(loginResponse.data);
+			} else {
+				setError(
+					'Registration successful but login failed. Please login manually.'
+				);
+			}
+		} else {
+			setError(response.message || 'Failed to register. Please try again.');
+		}
+		setIsLoading(false);
+	};
+
+	return (
+		<div className="relative min-h-screen w-full flex items-center justify-center px-4 py-12">
+			<LoginPage.ImageBackground
+				imageUrl="https://images.pexels.com/photos/265125/pexels-photo-265125.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1"
+				imageUrlRetina="https://images.pexels.com/photos/265125/pexels-photo-265125.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2"
+			/>
+
+			<div className="relative z-20 w-full max-w-md animate-fadeIn">
+				<LoginPage.LoginForm
+					onSubmit={handleLogin}
+					onRegister={handleRegister}
+					error={error}
+				/>
+			</div>
+
+			<footer className="absolute bottom-4 left-0 right-0 text-center text-white/60 text-sm z-20">
+				© 2025 {{.ProjectName}}. All rights reserved.
+			</footer>
+		</div>
+	);
+}

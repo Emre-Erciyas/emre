@@ -1,0 +1,173 @@
+import { BaseRepository, type RepositoryResponse } from './base_repository';
+import {
+	Collections,
+	type UsersRecord,
+	type UsersResponse,
+} from '../types/pocketbase_types';
+import pb from '../services/pocketbase';
+
+interface CreateUserData {
+	email: string;
+	password: string;
+	passwordConfirm: string;
+	name?: string;
+	avatar?: File;
+
+}
+
+class UsersRepository extends BaseRepository<UsersRecord, UsersResponse> {
+	constructor() {
+		super(Collections.Users);
+	}
+
+	async register(
+		userData: CreateUserData
+	): Promise<RepositoryResponse<UsersResponse>> {
+		try {
+			const formData = new FormData();
+			formData.append('email', userData.email);
+			formData.append('password', userData.password);
+			formData.append('passwordConfirm', userData.passwordConfirm);
+
+			if (userData.name) {
+				formData.append('name', userData.name);
+			}
+
+			if (userData.avatar) {
+				formData.append('avatar', userData.avatar);
+			}
+
+			const user = await this.pb
+				.collection(this.collectionName)
+				.create<UsersResponse>(formData);
+
+			return {
+				success: true,
+				message: 'User registered successfully',
+				data: user,
+			};
+		} catch (error: any) {
+			console.error('Error registering user:', error);
+			return {
+				success: false,
+				message: error.message || 'Failed to register user',
+				data: null,
+			};
+		}
+	}
+
+	async login(
+		email: string,
+		password: string
+	): Promise<RepositoryResponse<UsersResponse>> {
+		try {
+			const authData = await pb
+				.collection(Collections.Users)
+				.authWithPassword(email, password);
+
+			return {
+				success: true,
+				message: 'User logged in successfully',
+				data: authData.record as UsersResponse,
+			};
+		} catch (error: any) {
+			console.error('Error logging in user:', error);
+			return {
+				success: false,
+				message: error.message || 'Failed to log in',
+				data: null,
+			};
+		}
+	}
+
+	async logout(): Promise<RepositoryResponse<boolean>> {
+		try {
+			pb.authStore.clear();
+			return {
+				success: true,
+				message: 'User logged out successfully',
+				data: true,
+			};
+		} catch (error: any) {
+			console.error('Error logging out user:', error);
+			return {
+				success: false,
+				message: error.message || 'Failed to log out',
+				data: null,
+			};
+		}
+	}
+
+	async getCurrentUser(): Promise<RepositoryResponse<UsersResponse>> {
+		try {
+			const user = pb.authStore.record as UsersResponse | null;
+
+			if (!user) {
+				return {
+					success: false,
+					message: 'No authenticated user',
+					data: null,
+				};
+			}
+
+			return {
+				success: true,
+				message: 'Current user retrieved successfully',
+				data: user,
+			};
+		} catch (error: any) {
+			console.error('Error getting current user:', error);
+			return {
+				success: false,
+				message: error.message || 'Failed to get current user',
+				data: null,
+			};
+		}
+	}
+
+
+	async requestPasswordReset(
+		email: string
+	): Promise<RepositoryResponse<boolean>> {
+		try {
+			await pb.collection(Collections.Users).requestPasswordReset(email);
+
+			return {
+				success: true,
+				message: 'Password reset email sent successfully',
+				data: true,
+			};
+		} catch (error: any) {
+			console.error('Error requesting password reset:', error);
+			return {
+				success: false,
+				message: error.message || 'Failed to request password reset',
+				data: null,
+			};
+		}
+	}
+
+	async requestEmailChange(
+		newEmail: string
+	): Promise<RepositoryResponse<boolean>> {
+		try {
+			await pb.collection(Collections.Users).requestEmailChange(newEmail);
+
+			return {
+				success: true,
+				message: 'Email change request sent successfully',
+				data: true,
+			};
+		} catch (error: any) {
+			console.error('Error requesting email change:', error);
+			return {
+				success: false,
+				message: error.message || 'Failed to request email change',
+				data: null,
+			};
+		}
+	}
+
+}
+
+export const usersRepository = new UsersRepository();

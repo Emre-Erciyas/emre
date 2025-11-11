@@ -1,0 +1,132 @@
+import {
+	isRouteErrorResponse,
+	Links,
+	Meta,
+	Outlet,
+	Scripts,
+	ScrollRestoration,
+} from 'react-router';
+import React, { useEffect, useState } from 'react';
+import { useThemeStore } from '@/stores/theme_store';
+import { useUserStore } from '@/stores/user_store';
+import { authEventService } from '@/services/auth_events';
+import LoadingScreen from '@/components/loading_screen';
+import '@/app.css';
+
+export const links = () => [
+	{ rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+	{
+		rel: 'preconnect',
+		href: 'https://fonts.gstatic.com',
+		crossOrigin: 'anonymous',
+	},
+	{
+		rel: 'stylesheet',
+		href: 'https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap',
+	},
+];
+
+export function Layout({ children }: { children: React.ReactNode }) {
+	// Get the current theme from the store for the HTML class
+	const theme = useThemeStore((state) => state.theme);
+	const [isClientMounted, setIsClientMounted] = useState(false);
+
+	// Only defer rendering on client-side to avoid hydration issues
+	// During SSR, React Router context is available, so we can render normally
+	const isClient = typeof window !== 'undefined';
+
+	// Ensure router-dependent components render after client-side mount
+	useEffect(() => {
+		if (isClient) {
+			setIsClientMounted(true);
+		}
+	}, [isClient]);
+
+	// During SSR or after client mount, render router components
+	// On initial client render (before mount), skip to avoid context error
+	const shouldRenderRouterComponents = !isClient || isClientMounted;
+
+	return (
+		<html lang="en" className={theme} suppressHydrationWarning>
+			<head>
+				<meta charSet="utf-8" />
+				<meta name="viewport" content="width=device-width, initial-scale=1" />
+				{shouldRenderRouterComponents && (
+					<>
+						<Meta />
+						<Links />
+					</>
+				)}
+			</head>
+			<body>
+				{children}
+				{shouldRenderRouterComponents && <ScrollRestoration />}
+				<Scripts />
+			</body>
+		</html>
+	);
+}
+
+export default function App() {
+	const initUser = useUserStore((state) => state.initUser);
+	const [isInitialized, setIsInitialized] = useState(false);
+
+	useEffect(() => {
+		// Initialize auth events and user store on app start
+		const initialize = async () => {
+			try {
+				// Initialize auth event listeners
+				authEventService.init();
+
+				// Initialize user store (this will check auth state)
+				await initUser();
+			} catch (error) {
+				console.error('Error initializing app:', error);
+			} finally {
+				setIsInitialized(true);
+			}
+		};
+
+		initialize();
+	}, [initUser]);
+
+	// Show loading screen until initialization is complete
+	if (!isInitialized) {
+		return <LoadingScreen />;
+	}
+
+	return <Outlet />;
+}
+
+export function HydrateFallback() {
+	return <LoadingScreen />;
+}
+
+export function ErrorBoundary({ error }: any) {
+	let message = 'Oops!';
+	let details = 'An unexpected error occurred.';
+	let stack: string | undefined;
+
+	if (isRouteErrorResponse(error)) {
+		message = error.status === 404 ? '404' : 'Error';
+		details =
+			error.status === 404
+				? 'The requested page could not be found.'
+				: error.statusText || details;
+	} else if (import.meta.env.DEV && error && error instanceof Error) {
+		details = error.message;
+		stack = error.stack;
+	}
+
+	return (
+		<main className="pt-16 p-4 container mx-auto">
+			<h1>{message}</h1>
+			<p>{details}</p>
+			{stack && (
+				<pre className="w-full p-4 overflow-x-auto">
+					<code>{stack}</code>
+				</pre>
+			)}
+		</main>
+	);
+}

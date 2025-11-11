@@ -1,0 +1,87 @@
+import pb from './pocketbase';
+import { clearStores } from '@/utils/clear_stores';
+
+class AuthEventService {
+	private isInitialized = false;
+
+	/**
+	 * Initialize auth event listeners
+	 * This should be called once when the app starts
+	 */
+	init() {
+		if (this.isInitialized) {
+			return;
+		}
+
+		// Guard against server-side rendering
+		const isBrowser = typeof document !== 'undefined';
+		if (!isBrowser) {
+			return;
+		}
+
+		this.isInitialized = true;
+
+		// Configure PocketBase
+		pb.autoCancellation(false);
+
+		// Load auth data from cookie on the client only
+		pb.authStore.loadFromCookie(document.cookie);
+
+		// Refresh auth token if valid
+		(async () => {
+			try {
+				if (pb.authStore.isValid) {
+					// Add timeout to prevent hanging when backend is offline
+					const timeoutPromise = new Promise((_, reject) =>
+						setTimeout(() => reject(new Error('Auth refresh timeout')), 5000)
+					);
+					await Promise.race([
+						pb.collection('users').authRefresh(),
+						timeoutPromise,
+					]);
+				}
+			} catch (err) {
+				console.error(`Failed to refresh auth store: ${err}`);
+				pb.authStore.clear();
+			}
+		})();
+
+		// Set up the auth store change listener
+		pb.authStore.onChange(async () => {
+			try {
+				// Update cookie with new auth state
+				document.cookie = pb.authStore.exportToCookie({
+					httpOnly: false,
+					secure: window.location.protocol === 'https:',
+					sameSite: 'strict',
+					path: '/',
+				});
+
+				// If auth is not valid, clear the stores
+				if (!pb.authStore.isValid) {
+					await clearStores();
+				}
+			} catch (error) {
+				console.error('Auth event handler error:', error);
+			}
+		});
+	}
+
+	async triggerLogout() {
+		try {
+			pb.authStore.clear();
+		} catch (error) {
+			console.error('Error during manual logout:', error);
+		}
+	}
+
+	get initialized() {
+		return this.isInitialized;
+	}
+
+	get isAuthenticated() {
+		return pb.authStore.isValid;
+	}
+}
+
+export const authEventService = new AuthEventService();
