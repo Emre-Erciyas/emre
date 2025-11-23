@@ -27,6 +27,18 @@ func GenerateProject(config ProjectConfig) error {
 		return fmt.Errorf("failed to create project directory: %w", err)
 	}
 
+	// Track success to determine if cleanup is needed
+	var success bool
+	defer func() {
+		if !success {
+			// Clean up the project directory if an error occurred
+			fmt.Printf("Cleaning up project directory due to error...\n")
+			if err := os.RemoveAll(projectPath); err != nil {
+				fmt.Printf("Warning: failed to clean up project directory: %v\n", err)
+			}
+		}
+	}()
+
 	if err := copyTemplateDir("templates", projectPath, config); err != nil {
 		return err
 	}
@@ -36,6 +48,8 @@ func GenerateProject(config ProjectConfig) error {
 		return err
 	}
 
+	// Mark as successful - no cleanup needed
+	success = true
 	return nil
 }
 
