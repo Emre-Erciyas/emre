@@ -16,8 +16,8 @@ var templatesFS embed.FS
 
 type ProjectConfig struct {
 	ProjectName  string
-	IncludeAuth  bool
-	IncludePolar bool
+	IncludeEmail bool
+	IncludeLLM   bool
 }
 
 func GenerateProject(config ProjectConfig) error {
@@ -62,7 +62,21 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 	for _, entry := range entries {
 		srcPath := filepath.Join(templateDir, entry.Name())
 		
+		// Skip directories based on config
 		if entry.IsDir() {
+			// Skip email package if not included
+			if strings.Contains(srcPath, "pkg/email") && !config.IncludeEmail {
+				continue
+			}
+			// Skip llm package if not included
+			if strings.Contains(srcPath, "pkg/llm") && !config.IncludeLLM {
+				continue
+			}
+			// Skip extract_xml utils if LLM is not included
+			if strings.Contains(srcPath, "internal/utils") && !config.IncludeLLM {
+				continue
+			}
+			
 			// Recursively copy subdirectories
 			destSubPath := filepath.Join(destPath, entry.Name())
 			if err := os.MkdirAll(destSubPath, 0755); err != nil {
@@ -72,6 +86,17 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 				return err
 			}
 		} else {
+			// Skip files based on config
+			if strings.Contains(srcPath, "pkg/email") && !config.IncludeEmail {
+				continue
+			}
+			if strings.Contains(srcPath, "pkg/llm") && !config.IncludeLLM {
+				continue
+			}
+			if strings.Contains(srcPath, "internal/utils/extract_xml") && !config.IncludeLLM {
+				continue
+			}
+			
 			// Process template file
 			if err := processTemplateFile(srcPath, destPath, config); err != nil {
 				return err

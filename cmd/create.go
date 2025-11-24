@@ -23,16 +23,16 @@ var createCmd = &cobra.Command{
 		// Create a single reader for all prompts
 		reader := bufio.NewReader(os.Stdin)
 
-		// Interactive prompts for features
-		projectName := promptString(reader, "Project name")
-		// includeAuth := promptYesNoWithReader(reader, "Include authentication?")
-		// includePolar := promptYesNoWithReader(reader, "Include Polar.sh?")
+	// Interactive prompts for features
+	projectName := promptString(reader, "Project name")
+	includeEmail := promptYesNoWithReader(reader, "Include email integration?")
+	includeLLM := promptYesNoWithReader(reader, "Include LLM integration?")
 
-		config := generator.ProjectConfig{
-			ProjectName:  projectName,
-			IncludeAuth:  false,// includeAuth,
-			IncludePolar: false,//includePolar,
-		}
+	config := generator.ProjectConfig{
+		ProjectName:  projectName,
+		IncludeEmail: includeEmail,
+		IncludeLLM:   includeLLM,
+	}
 
 		if err := generator.GenerateProject(config); err != nil {
 			fmt.Printf("Error creating project: %v\n", err)
