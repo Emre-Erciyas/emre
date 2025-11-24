@@ -26,9 +26,10 @@ Create with specific template:
 
 ### Interactive Prompts
 
-When creating a React project, you'll be prompted for:
-- Include authentication? (y/N)
-- Include Polar.sh? (y/N)
+When creating a project, you'll be prompted for:
+- Include email integration? (y/N)
+- Include LLM integration? (y/N)
+- Use simple auth (instead of fancy UI)? (y/N)
 
 ## Templates
 

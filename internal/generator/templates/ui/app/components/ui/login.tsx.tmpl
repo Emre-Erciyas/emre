@@ -33,11 +33,6 @@ interface SocialButtonProps {
 	name: string;
 }
 
-interface ToggleSwitchProps {
-	checked: boolean;
-	onChange: () => void;
-	id: string;
-}
 
 // FormInput Component
 const FormInput: React.FC<FormInputProps> = ({
@@ -74,36 +69,6 @@ const SocialButton: React.FC<SocialButtonProps> = ({ icon }) => {
 	);
 };
 
-// ToggleSwitch Component
-const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
-	checked,
-	onChange,
-	id,
-}) => {
-	return (
-		<div className="relative inline-block w-10 h-5 cursor-pointer">
-			<input
-				type="checkbox"
-				id={id}
-				className="sr-only"
-				checked={checked}
-				onChange={onChange}
-			/>
-			<div
-				className={`absolute inset-0 rounded-full transition-colors duration-200 ease-in-out ${
-					checked ? 'bg-purple-600' : 'bg-white/20'
-				}`}
-			>
-				<div
-					className={`absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-white transition-transform duration-200 ease-in-out ${
-						checked ? 'transform translate-x-5' : ''
-					}`}
-				/>
-			</div>
-		</div>
-	);
-};
-
 // ImageBackground Component
 const ImageBackground: React.FC<ImageBackgroundProps> = ({
 	imageUrl,
@@ -135,7 +100,6 @@ const LoginForm: React.FC<LoginFormProps> = ({
 	const [passwordConfirm, setPasswordConfirm] = useState('');
 	const [showPassword, setShowPassword] = useState(false);
 	const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
-	const [remember, setRemember] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isSuccess, setIsSuccess] = useState(false);
 	const [isRegistering, setIsRegistering] = useState(false);
@@ -153,7 +117,7 @@ const LoginForm: React.FC<LoginFormProps> = ({
 		if (isRegistering) {
 			onRegister(email, password, passwordConfirm);
 		} else {
-			onSubmit(email, password, remember);
+			onSubmit(email, password, false);
 		}
 		setIsSubmitting(false);
 		setIsSuccess(false);
@@ -275,26 +239,7 @@ const LoginForm: React.FC<LoginFormProps> = ({
 				)}
 
 				{!isRegistering && (
-					<div className="flex items-center justify-between">
-						<div className="flex items-center space-x-2">
-							<div
-								onClick={() => setRemember(!remember)}
-								className="cursor-pointer"
-							>
-								<ToggleSwitch
-									checked={remember}
-									onChange={() => setRemember(!remember)}
-									id="remember-me"
-								/>
-							</div>
-							<label
-								htmlFor="remember-me"
-								className="text-sm text-white/80 cursor-pointer hover:text-white transition-colors"
-								onClick={() => setRemember(!remember)}
-							>
-								Remember me
-							</label>
-						</div>
+					<div className="flex items-center justify-end">
 						<a
 							href="#"
 							className="text-sm text-white/80 hover:text-white transition-colors"

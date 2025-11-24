@@ -27,11 +27,13 @@ var createCmd = &cobra.Command{
 	projectName := promptString(reader, "Project name")
 	includeEmail := promptYesNoWithReader(reader, "Include email integration?")
 	includeLLM := promptYesNoWithReader(reader, "Include LLM integration?")
+	simpleAuth := promptYesNoWithReader(reader, "Use simple auth (instead of fancy UI)?")
 
 	config := generator.ProjectConfig{
-		ProjectName:  projectName,
-		IncludeEmail: includeEmail,
-		IncludeLLM:   includeLLM,
+		ProjectName:     projectName,
+		IncludeEmail:    includeEmail,
+		IncludeLLM:      includeLLM,
+		SimpleFancyAuth: simpleAuth,
 	}
 
 		if err := generator.GenerateProject(config); err != nil {

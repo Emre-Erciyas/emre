@@ -4,7 +4,7 @@ import type { UserStore } from '@/stores/user_store';
 import { usersRepository } from '@/repositories/user_repository';
 import type { UsersResponse } from '@/types/pocketbase_types';
 import { Navigate } from 'react-router';
-import LoginPage from '@/components/ui/login';
+{{if .SimpleFancyAuth}}import LoginPage from '@/components/ui/login_simple';{{else}}import LoginPage from '@/components/ui/login';{{end}}
 
 export function meta() {
 	return [
@@ -95,7 +95,19 @@ export default function Auth() {
 	};
 
 	return (
-		<div className="relative min-h-screen w-full flex items-center justify-center px-4 py-12">
+		{{if .SimpleFancyAuth}}<div className="min-h-screen w-full flex items-center justify-center px-4 py-12 bg-gray-50 dark:bg-gray-900">
+			<div className="w-full max-w-md">
+				<LoginPage.LoginForm
+					onSubmit={handleLogin}
+					onRegister={handleRegister}
+					error={error}
+				/>
+			</div>
+
+			<footer className="absolute bottom-4 left-0 right-0 text-center text-gray-600 dark:text-gray-400 text-sm">
+				© 2025 {{.ProjectName}}. All rights reserved.
+			</footer>
+		</div>{{else}}<div className="relative min-h-screen w-full flex items-center justify-center px-4 py-12">
 			<LoginPage.ImageBackground
 				imageUrl="https://images.pexels.com/photos/265125/pexels-photo-265125.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1"
 				imageUrlRetina="https://images.pexels.com/photos/265125/pexels-photo-265125.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2"
@@ -112,6 +124,6 @@ export default function Auth() {
 			<footer className="absolute bottom-4 left-0 right-0 text-center text-white/60 text-sm z-20">
 				© 2025 {{.ProjectName}}. All rights reserved.
 			</footer>
-		</div>
+		</div>{{end}}
 	);
 }

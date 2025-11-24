@@ -15,9 +15,10 @@ import (
 var templatesFS embed.FS
 
 type ProjectConfig struct {
-	ProjectName  string
-	IncludeEmail bool
-	IncludeLLM   bool
+	ProjectName   string
+	IncludeEmail  bool
+	IncludeLLM    bool
+	SimpleFancyAuth bool // false = fancy, true = simple
 }
 
 func GenerateProject(config ProjectConfig) error {
@@ -76,6 +77,15 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 			if strings.Contains(srcPath, "internal/utils") && !config.IncludeLLM {
 				continue
 			}
+			// Skip fancy UI components if simple auth is selected
+			if config.SimpleFancyAuth && strings.Contains(srcPath, "components/ui") {
+				// Check if this is one of the fancy components
+				if strings.Contains(srcPath, "animated-hero") ||
+					strings.Contains(srcPath, "shimmer_button") ||
+					strings.Contains(srcPath, "spotlight_card") {
+					continue
+				}
+			}
 			
 			// Recursively copy subdirectories
 			destSubPath := filepath.Join(destPath, entry.Name())
@@ -95,6 +105,14 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 			}
 			if strings.Contains(srcPath, "internal/utils/extract_xml") && !config.IncludeLLM {
 				continue
+			}
+			// Skip fancy UI components if simple auth is selected
+			if config.SimpleFancyAuth {
+				if strings.Contains(srcPath, "animated-hero.tsx") ||
+					strings.Contains(srcPath, "shimmer_button.tsx") ||
+					strings.Contains(srcPath, "spotlight_card.tsx") {
+					continue
+				}
 			}
 			
 			// Process template file

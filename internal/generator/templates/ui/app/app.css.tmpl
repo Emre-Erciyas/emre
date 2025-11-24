@@ -1,5 +1,5 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
+@import 'tailwindcss';{{if not .SimpleFancyAuth}}
+@import 'tw-animate-css';{{end}}
 
 @custom-variant dark (&:is(.dark *));
 
@@ -164,7 +164,7 @@ body {
 	scrollbar-width: none; /* Firefox */
 }
 
-@theme inline {
+{{if not .SimpleFancyAuth}}@theme inline {
 	--animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite
 		alternate;
 	--animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
@@ -216,4 +216,4 @@ body {
 
 .animate-fade-in {
 	animation: fade-in 1s;
-}
+}{{end}}
