@@ -8,8 +8,8 @@ import { Navigate } from 'react-router';
 
 export function meta() {
 	return [
-		{ title: '{{.ProjectName}}' },
-		{ name: 'description', content: 'Login or register for {{.ProjectName}}' },
+		{ title: "{{.ProjectName | js}}" },
+		{ name: 'description', content: "{{printf "Login or register for %s" .ProjectName | js}}" },
 	];
 }
 
@@ -113,7 +113,7 @@ export default function Auth() {
 				imageUrlRetina="https://images.pexels.com/photos/265125/pexels-photo-265125.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2"
 			/>
 
-			<div className="relative z-20 w-full max-w-md animate-fadeIn">
+			<div className="relative z-20 w-full max-w-md animate-fade-in">
 				<LoginPage.LoginForm
 					onSubmit={handleLogin}
 					onRegister={handleRegister}

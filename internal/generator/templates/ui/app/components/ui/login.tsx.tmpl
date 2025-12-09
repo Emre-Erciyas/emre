@@ -144,7 +144,7 @@ const LoginForm: React.FC<LoginFormProps> = ({
 						<span className="relative inline-block animate-pulse">
 							{isRegistering
 								? 'Create your account'
-								: '{{.ProjectName}}'}
+								: "{{.ProjectName | js}}"}
 						</span>
 					</span>
 

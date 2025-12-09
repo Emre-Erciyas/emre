@@ -3,6 +3,7 @@ package cmd
 import (
 	"bufio"
 	"emre/internal/generator"
+	"emre/internal/utils"
 	"fmt"
 	"os"
 	"strings"
@@ -23,13 +24,37 @@ var createCmd = &cobra.Command{
 		// Create a single reader for all prompts
 		reader := bufio.NewReader(os.Stdin)
 
-	// Interactive prompts for features
-	projectName := promptString(reader, "Project name")
+	// Interactive prompts for project details
+	projectName := promptString(reader, "Project name (display name, e.g., \"King's Crown\")")
+
+	// Suggest a valid module name based on the project name
+	suggestedModule := utils.SuggestModuleName(projectName)
+	fmt.Printf("? Module name (for Go, suggested: %s): ", suggestedModule)
+	moduleNameInput, err := reader.ReadString('\n')
+	if err != nil {
+		fmt.Printf("Error reading input: %v\n", err)
+		os.Exit(1)
+	}
+	moduleNameInput = strings.TrimSpace(moduleNameInput)
+
+	// Use suggested name if user just pressed enter
+	moduleName := moduleNameInput
+	if moduleName == "" {
+		moduleName = suggestedModule
+	}
+
+	// Validate module name
+	if err := utils.ValidateModuleName(moduleName); err != nil {
+		fmt.Printf("Error: %v\n", err)
+		os.Exit(1)
+	}
+
 	includeEmail := promptYesNoWithReader(reader, "Include email integration?")
 	includeLLM := promptYesNoWithReader(reader, "Include LLM integration?")
 	simpleAuth := promptYesNoWithReader(reader, "Use simple auth (instead of fancy UI)?")
 
 	config := generator.ProjectConfig{
+		ModuleName:      moduleName,
 		ProjectName:     projectName,
 		IncludeEmail:    includeEmail,
 		IncludeLLM:      includeLLM,

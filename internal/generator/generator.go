@@ -15,15 +15,21 @@ import (
 var templatesFS embed.FS
 
 type ProjectConfig struct {
-	ProjectName   string
+	ModuleName    string // Go module name (e.g., "my-app")
+	ProjectName   string // Display name for UI (e.g., "My App")
 	IncludeEmail  bool
 	IncludeLLM    bool
 	SimpleFancyAuth bool // false = fancy, true = simple
 }
 
 func GenerateProject(config ProjectConfig) error {
-	// Create project directory
-	projectPath := config.ProjectName
+	// Validate module name
+	if err := utils.ValidateModuleName(config.ModuleName); err != nil {
+		return err
+	}
+
+	// Create project directory using module name
+	projectPath := config.ModuleName
 	if err := os.MkdirAll(projectPath, 0755); err != nil {
 		return fmt.Errorf("failed to create project directory: %w", err)
 	}
