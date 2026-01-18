@@ -1,0 +1,146 @@
+package repositories
+
+import (
+	"github.com/pocketbase/pocketbase/core"
+)
+
+// BaseRepository provides common database operations
+type BaseRepository struct {
+	app            core.App
+	collectionName string
+}
+
+// NewBaseRepository creates a new BaseRepository
+func NewBaseRepository(app core.App, collectionName string) *BaseRepository {
+	return &BaseRepository{
+		app:            app,
+		collectionName: collectionName,
+	}
+}
+
+// App returns the PocketBase app instance
+func (r *BaseRepository) App() core.App {
+	return r.app
+}
+
+// CollectionName returns the collection name
+func (r *BaseRepository) CollectionName() string {
+	return r.collectionName
+}
+
+// FindById finds a record by ID
+func (r *BaseRepository) FindById(id string) (*core.Record, error) {
+	record, err := r.app.FindRecordById(r.collectionName, id)
+	if err != nil {
+		r.app.Logger().Error("[CUSTOM]FindById failed", "collection", r.collectionName, "id", id, "error", err)
+		return nil, err
+	}
+	return record, nil
+}
+
+// FindAll returns all records (use with caution on large tables)
+func (r *BaseRepository) FindAll(sort string, limit, offset int) ([]*core.Record, error) {
+	return r.app.FindRecordsByFilter(
+		r.collectionName,
+		"1=1",
+		sort,
+		limit, offset,
+		nil,
+	)
+}
+
+// FindByFilter finds records matching a filter
+func (r *BaseRepository) FindByFilter(filter, sort string, limit, offset int, params map[string]any) ([]*core.Record, error) {
+	return r.app.FindRecordsByFilter(
+		r.collectionName,
+		filter,
+		sort,
+		limit, offset,
+		params,
+	)
+}
+
+// FindOneByFilter finds a single record matching a filter
+func (r *BaseRepository) FindOneByFilter(filter string, params map[string]any) (*core.Record, error) {
+	records, err := r.app.FindRecordsByFilter(
+		r.collectionName,
+		filter,
+		"",
+		1, 0,
+		params,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return nil, nil
+	}
+	return records[0], nil
+}
+
+// Count returns the number of records matching a filter
+func (r *BaseRepository) Count(filter string, params map[string]any) (int, error) {
+	records, err := r.FindByFilter(filter, "", 0, 0, params)
+	if err != nil {
+		return 0, err
+	}
+	return len(records), nil
+}
+
+// Create creates a new record
+func (r *BaseRepository) Create(data map[string]any) (*core.Record, error) {
+	collection, err := r.app.FindCollectionByNameOrId(r.collectionName)
+	if err != nil {
+		return nil, err
+	}
+
+	record := core.NewRecord(collection)
+	for key, value := range data {
+		record.Set(key, value)
+	}
+
+	if err := r.app.Save(record); err != nil {
+		return nil, err
+	}
+
+	return record, nil
+}
+
+// Update updates an existing record
+func (r *BaseRepository) Update(record *core.Record, data map[string]any) error {
+	for key, value := range data {
+		record.Set(key, value)
+	}
+	return r.app.Save(record)
+}
+
+// Delete deletes a record
+func (r *BaseRepository) Delete(record *core.Record) error {
+	return r.app.Delete(record)
+}
+
+// DeleteById deletes a record by ID
+func (r *BaseRepository) DeleteById(id string) error {
+	record, err := r.FindById(id)
+	if err != nil {
+		return err
+	}
+	return r.app.Delete(record)
+}
+
+// Exists checks if a record with the given ID exists
+func (r *BaseRepository) Exists(id string) bool {
+	_, err := r.FindById(id)
+	return err == nil
+}
+
+// ExistsByFilter checks if any record matches the filter
+func (r *BaseRepository) ExistsByFilter(filter string, params map[string]any) (bool, error) {
+	count, err := r.Count(filter, params)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+

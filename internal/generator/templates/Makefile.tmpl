@@ -23,9 +23,10 @@ history-sync hs:
 # server Testing commands
 server-test at:
 	@cd server && go test ./... -v
-
+{{if .IncludeEmail}}
 server-test-email ate:
 	@cd server && go test ./email -v
+{{end}}
 
 ui-dev ud:
 	@cd ui && npm run dev
@@ -67,6 +68,9 @@ single-migrations-file smf:
 		echo "Kept: $$(ls -1 *.go 2>/dev/null | tail -1)"; \
 	fi
 	@cd server && go run ./cmd/api migrate history-sync
+
+docker-build db:
+	docker build -f server/deployments/Dockerfile -t {{.ModuleName}}-server server/
 
 # Catch-all for unknown targets
 %:

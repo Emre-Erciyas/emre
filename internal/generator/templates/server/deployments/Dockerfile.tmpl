@@ -1,23 +1,22 @@
 FROM golang:latest
 
-WORKDIR /src
+# 1. Set the working directory once. stay here.
+WORKDIR /app
 
-# Copy go.mod and go.sum first for better layer caching
+# 2. Copy dependency files
 COPY go.mod go.sum ./
-
-# Download dependencies
 RUN go mod download
 
-# copy all your .go source files
-# (or use a .dockerignore and COPY . .)
+# 3. Copy source code
 COPY . .
 
-# build (switch to 1 to use the CGO SQLite)
-RUN CGO_ENABLED=0 go build -o /pocketbase ./cmd/server
+# 4. Build the binary explicitly into the CURRENT folder (.)
+# We name it 'pocketbase'
+RUN CGO_ENABLED=0 go build -o pocketbase ./cmd/api
 
-# export listener port
+# 5. Expose port
 EXPOSE 8090
 
-# run
-# (ps. don't forget to mount the pb_data as volume in /pb_data)
-CMD ["/pocketbase", "serve", "--http=0.0.0.0:8090"]
+# 6. Run it.
+# Since we are in /app, this will create data at /app/pb_data automatically.
+CMD ["./pocketbase", "serve", "--http=0.0.0.0:8090"]

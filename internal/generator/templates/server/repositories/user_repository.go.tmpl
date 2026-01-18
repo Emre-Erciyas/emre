@@ -1,0 +1,84 @@
+package repositories
+
+import (
+	"github.com/pocketbase/pocketbase/core"
+)
+
+const UsersCollection = "users"
+
+// UserRepository handles user database operations
+type UserRepository struct {
+	*BaseRepository
+}
+
+// NewUserRepository creates a new UserRepository
+func NewUserRepository(app core.App) *UserRepository {
+	return &UserRepository{
+		BaseRepository: NewBaseRepository(app, UsersCollection),
+	}
+}
+
+// FindByUsername finds a user by username
+func (r *UserRepository) FindByUsername(username string) (*core.Record, error) {
+	return r.FindOneByFilter(
+		"username = {:username}",
+		map[string]any{"username": username},
+	)
+}
+
+// FindByEmail finds a user by email
+func (r *UserRepository) FindByEmail(email string) (*core.Record, error) {
+	return r.FindOneByFilter(
+		"email = {:email}",
+		map[string]any{"email": email},
+	)
+}
+
+// GetLeaderboard returns top players sorted by trophies
+func (r *UserRepository) GetLeaderboard(limit int) ([]*core.Record, error) {
+	return r.FindByFilter(
+		"games_played > 0",
+		"-trophies",
+		limit, 0,
+		nil,
+	)
+}
+
+// UpdateStats updates a user's game statistics
+func (r *UserRepository) UpdateStats(userID string, trophyChange, wonDelta, playedDelta int) error {
+	user, err := r.FindById(userID)
+	if err != nil {
+		return err
+	}
+
+	newTrophies := user.GetInt("trophies") + trophyChange
+	if newTrophies < 0 {
+		newTrophies = 0
+	}
+
+	return r.Update(user, map[string]any{
+		"trophies":     newTrophies,
+		"games_won":    user.GetInt("games_won") + wonDelta,
+		"games_played": user.GetInt("games_played") + playedDelta,
+	})
+}
+
+// IncrementWins increments games won and played, updates trophies
+func (r *UserRepository) IncrementWins(userID string, trophyGain int) error {
+	return r.UpdateStats(userID, trophyGain, 1, 1)
+}
+
+// IncrementLosses increments games played, updates trophies
+// Note: games_lost is calculated as games_played - games_won
+func (r *UserRepository) IncrementLosses(userID string, trophyLoss int) error {
+	return r.UpdateStats(userID, -trophyLoss, 0, 1)
+}
+
+// GetTrophies returns a user's current trophy count
+func (r *UserRepository) GetTrophies(userID string) (int, error) {
+	user, err := r.FindById(userID)
+	if err != nil {
+		return 0, err
+	}
+	return user.GetInt("trophies"), nil
+}

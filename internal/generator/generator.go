@@ -112,6 +112,9 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 			if strings.Contains(srcPath, "internal/utils/extract_xml") && !config.IncludeLLM {
 				continue
 			}
+			if strings.Contains(srcPath, "constants/models.ts") && !config.IncludeLLM {
+				continue
+			}
 			// Skip fancy UI components if simple auth is selected
 			if config.SimpleFancyAuth {
 				if strings.Contains(srcPath, "animated-hero.tsx") ||

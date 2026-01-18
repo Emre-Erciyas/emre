@@ -12,11 +12,11 @@ cmd = "true"
 # Tell Air to execute `go run . serve`
 bin = "go"              # executable to launch
 full_bin = "go"         # (alias of the same)
-args_bin = ["run", "./cmd/server", "serve"]
+args_bin = ["run", "./cmd/api", "serve"]
 # Watch these filename extensions.
 include_ext = ["go"]
 # Ignore these filename extensions or directories.
-exclude_dir = ["assets", "tmp", "vendor", "frontend/node_modules", "ui/app/node_modules"]
+exclude_dir = ["assets", "tmp", "vendor", "node_modules", ".git", "pb_data", "deployments"]
 # Watch these directories if you specified.
 include_dir = []
 # Watch these files.
@@ -24,7 +24,7 @@ include_file = []
 # Exclude files.
 exclude_file = []
 # Exclude specific regular expressions.
-exclude_regex = ["_test\\.go"]
+exclude_regex = ["_test\\.go", ".*_templ\\.go", ".*\\.tmp"]
 # Exclude unchanged files.
 exclude_unchanged = true
 # Follow symlink for directories
@@ -36,13 +36,13 @@ poll = false
 # Poll interval (defaults to the minimum interval of 500ms).
 poll_interval = 500 # ms
 # It's not necessary to trigger build each time file changes if it's too frequent.
-delay = 0 # ms
+delay = 5000 # ms
 # Stop running old binary when build errors occur.
 stop_on_error = true
 # Send Interrupt signal before killing process (windows does not support this feature)
-send_interrupt = false
+send_interrupt = true
 # Delay after sending Interrupt signal
-kill_delay = 500 # nanosecond
+kill_delay = 500000000 # 500ms in nanoseconds
 # Rerun binary or not
 rerun = false
 # Delay after each execution
@@ -50,7 +50,7 @@ rerun_delay = 500
 
 [log]
 # Show log time
-time = false
+time = true
 # Only show main log (silences watcher, build, runner)
 main_only = false
 # silence all logs produced by air 
@@ -72,7 +72,7 @@ clear_on_rebuild = true
 keep_scroll = true
 
 [proxy]
-# Enable live-reloading on the browser.
-enabled = true
-proxy_port = 8090
-app_port = 8080
+# Disabled - conflicts with PocketBase's default port (8090) and real-time features
+enabled = false
+proxy_port = 8091
+app_port = 8090
