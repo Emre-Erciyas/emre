@@ -314,14 +314,20 @@ export abstract class BaseRepository<TRecord, TResponse> {
 			if (typeof filters === 'string') {
 				filter = filters || undefined;
 			} else {
-				// If filters is an object, join the values with AND
-				const filterParts = Object.entries(filters)
-					.filter(
-						([, value]) => value !== undefined && value !== null && value !== ''
-					)
-					.map(([key, value]) => `${key} ~ "${value}"`);
+				// If filters is an object, join the values with AND using safe parameter binding
+				const entries = Object.entries(filters).filter(
+					([, value]) => value !== undefined && value !== null && value !== ''
+				);
 
-				filter = filterParts.length > 0 ? filterParts.join(' && ') : undefined;
+				if (entries.length > 0) {
+					const filterParts = entries.map(
+						([key], i) => `${key} ~ {:val${i}}`
+					);
+					const params = Object.fromEntries(
+						entries.map(([, value], i) => [`val${i}`, value])
+					);
+					filter = this.pb.filter(filterParts.join(' && '), params);
+				}
 			}
 
 			return await this.getList({

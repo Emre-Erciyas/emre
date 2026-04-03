@@ -3,6 +3,7 @@ import { clearStores } from '@/utils/clear_stores';
 
 class AuthEventService {
 	private isInitialized = false;
+	private isLoggingOut = false;
 
 	/**
 	 * Initialize auth event listeners
@@ -57,9 +58,14 @@ class AuthEventService {
 					path: '/',
 				});
 
-				// If auth is not valid, clear the stores
-				if (!pb.authStore.isValid) {
-					await clearStores();
+				// If auth is not valid, clear the stores (with guard to prevent infinite loop)
+				if (!pb.authStore.isValid && !this.isLoggingOut) {
+					this.isLoggingOut = true;
+					try {
+						await clearStores();
+					} finally {
+						this.isLoggingOut = false;
+					}
 				}
 			} catch (error) {
 				console.error('Auth event handler error:', error);
