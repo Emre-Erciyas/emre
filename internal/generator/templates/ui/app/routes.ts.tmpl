@@ -10,8 +10,8 @@ export default [
 	layout('./layouts/RootLayout.tsx', [
 		// ProtectedRoute handles authentication for its children
 		layout('./layouts/ProtectedLayout.tsx', [
-			index('routes/home.tsx'), // Home is protected
-		
+			index('routes/home.tsx'),
+			route('/settings', 'routes/settings.tsx'),
 		]),
 		// Auth route is not protected by ProtectedRoute, but is under RootLayout
 		route('/auth', 'routes/auth.tsx'),

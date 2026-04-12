@@ -9,6 +9,12 @@ import (
 	"github.com/joho/godotenv"
 )
 
+func loadEmailTestEnv(t *testing.T) {
+	t.Helper()
+
+	_ = godotenv.Load("../.env")
+}
+
 // TestMessageIDEncoding tests that message IDs with angle brackets are properly encoded/decoded
 func TestMessageIDEncoding(t *testing.T) {
 	// Test cases with different message ID formats
@@ -62,11 +68,7 @@ func TestMessageIDEncoding(t *testing.T) {
 }
 
 func TestExampleClient(t *testing.T) {
-	// Load .env file if present – ignore error if file is absent and rely on already-set env vars
-	err := godotenv.Load("../.env")
-	if err != nil {
-		t.Fatalf("Error loading .env file: %v", err)
-	}
+	loadEmailTestEnv(t)
 
 	emailAddr := os.Getenv("EMAIL")
 	emailPass := os.Getenv("EMAIL_PASSWORD")
@@ -74,9 +76,15 @@ func TestExampleClient(t *testing.T) {
 	imapPort := os.Getenv("IMAP_PORT")
 	smtpHost := os.Getenv("SMTP_HOST")
 	smtpPort := os.Getenv("SMTP_PORT")
+	testRecipient := os.Getenv("EMAIL_TEST_RECIPIENT")
 
 	if emailAddr == "" || emailPass == "" || imapHost == "" || imapPort == "" || smtpHost == "" || smtpPort == "" {
 		t.Skip("email environment variables not set; skipping test")
+	}
+
+	recipients := []string{emailAddr}
+	if testRecipient != "" {
+		recipients = append(recipients, testRecipient)
 	}
 
 	
@@ -105,7 +113,7 @@ func TestExampleClient(t *testing.T) {
 	
 	// Send an email
 	_, err = client.SendEmail(
-		[]string{emailAddr, "emre@athlos.ai"},
+		recipients,
 		"Test Subject31",
 		"This is a test email body...",
 		"",

@@ -15,10 +15,10 @@ import (
 var templatesFS embed.FS
 
 type ProjectConfig struct {
-	ModuleName    string // Go module name (e.g., "my-app")
-	ProjectName   string // Display name for UI (e.g., "My App")
-	IncludeEmail  bool
-	IncludeLLM    bool
+	ModuleName      string // Go module name (e.g., "my-app")
+	ProjectName     string // Display name for UI (e.g., "My App")
+	IncludeEmail    bool
+	IncludeLLM      bool
 	SimpleFancyAuth bool // false = fancy, true = simple
 }
 
@@ -30,14 +30,15 @@ func GenerateProject(config ProjectConfig) error {
 
 	// Create project directory using module name
 	projectPath := config.ModuleName
-	if err := os.MkdirAll(projectPath, 0755); err != nil {
-		return fmt.Errorf("failed to create project directory: %w", err)
+	createdProjectDir, err := prepareProjectDirectory(projectPath)
+	if err != nil {
+		return err
 	}
 
 	// Track success to determine if cleanup is needed
 	var success bool
 	defer func() {
-		if !success {
+		if !success && createdProjectDir {
 			// Clean up the project directory if an error occurred
 			fmt.Printf("Cleaning up project directory due to error...\n")
 			if err := os.RemoveAll(projectPath); err != nil {
@@ -51,13 +52,44 @@ func GenerateProject(config ProjectConfig) error {
 	}
 
 	// Run post-creation steps
-	if err := runPostCreationSteps(projectPath); err != nil {
+	warnings, err := runPostCreationSteps(projectPath)
+	if err != nil {
 		return err
 	}
+	printWarnings(warnings)
 
 	// Mark as successful - no cleanup needed
 	success = true
 	return nil
+}
+
+func prepareProjectDirectory(projectPath string) (bool, error) {
+	info, err := os.Stat(projectPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			if err := os.MkdirAll(projectPath, 0755); err != nil {
+				return false, fmt.Errorf("failed to create project directory: %w", err)
+			}
+			return true, nil
+		}
+
+		return false, fmt.Errorf("failed to inspect project directory: %w", err)
+	}
+
+	if !info.IsDir() {
+		return false, fmt.Errorf("project path %q already exists and is not a directory", projectPath)
+	}
+
+	entries, err := os.ReadDir(projectPath)
+	if err != nil {
+		return false, fmt.Errorf("failed to inspect project directory contents: %w", err)
+	}
+
+	if len(entries) > 0 {
+		return false, fmt.Errorf("project directory %q already exists and is not empty", projectPath)
+	}
+
+	return false, nil
 }
 
 func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
@@ -68,7 +100,7 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 
 	for _, entry := range entries {
 		srcPath := filepath.Join(templateDir, entry.Name())
-		
+
 		// Skip directories based on config
 		if entry.IsDir() {
 			// Skip email package if not included
@@ -92,7 +124,7 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 					continue
 				}
 			}
-			
+
 			// Recursively copy subdirectories
 			destSubPath := filepath.Join(destPath, entry.Name())
 			if err := os.MkdirAll(destSubPath, 0755); err != nil {
@@ -123,7 +155,7 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 					continue
 				}
 			}
-			
+
 			// Process template file
 			if err := processTemplateFile(srcPath, destPath, config); err != nil {
 				return err
@@ -167,16 +199,20 @@ func processTemplateFile(srcPath, destPath string, config ProjectConfig) error {
 	return nil
 }
 
-func runPostCreationSteps(projectPath string) error {
+func runPostCreationSteps(projectPath string) ([]string, error) {
 	absPath, err := filepath.Abs(projectPath)
 	if err != nil {
-		return fmt.Errorf("failed to get absolute path: %w", err)
+		return nil, fmt.Errorf("failed to get absolute path: %w", err)
 	}
+
+	var warnings []string
 
 	// Initialize git repository
 	fmt.Println("Initializing git repository...")
+	gitInitialized := true
 	if err := utils.RunCommand(absPath, "git", "init"); err != nil {
-		return fmt.Errorf("failed to initialize git: %w", err)
+		gitInitialized = false
+		warnings = append(warnings, fmt.Sprintf("git init failed: %v", err))
 	}
 
 	// Run go mod tidy in server directory
@@ -184,7 +220,7 @@ func runPostCreationSteps(projectPath string) error {
 	if _, err := os.Stat(serverPath); err == nil {
 		fmt.Println("Running go mod tidy in server directory...")
 		if err := utils.RunCommand(serverPath, "go", "mod", "tidy"); err != nil {
-			return fmt.Errorf("failed to run go mod tidy: %w", err)
+			warnings = append(warnings, fmt.Sprintf("go mod tidy failed: %v", err))
 		}
 	}
 
@@ -193,22 +229,34 @@ func runPostCreationSteps(projectPath string) error {
 	if _, err := os.Stat(uiPath); err == nil {
 		fmt.Println("Running npm install in ui directory...")
 		if err := utils.RunCommand(uiPath, "npm", "install"); err != nil {
-			return fmt.Errorf("failed to run npm install: %w", err)
+			warnings = append(warnings, fmt.Sprintf("npm install failed: %v", err))
 		}
 	}
 
-	// Add all files to git
-	fmt.Println("Adding files to git...")
-	if err := utils.RunCommand(absPath, "git", "add", "."); err != nil {
-		return fmt.Errorf("failed to add files to git: %w", err)
+	if gitInitialized {
+		// Add all files to git
+		fmt.Println("Adding files to git...")
+		if err := utils.RunCommand(absPath, "git", "add", "."); err != nil {
+			warnings = append(warnings, fmt.Sprintf("git add failed: %v", err))
+		} else {
+			// Create initial commit
+			fmt.Println("Creating initial commit...")
+			if err := utils.RunCommand(absPath, "git", "commit", "-m", "Initial commit"); err != nil {
+				warnings = append(warnings, fmt.Sprintf("git commit failed: %v", err))
+			}
+		}
 	}
 
-	// Create initial commit
-	fmt.Println("Creating initial commit...")
-	if err := utils.RunCommand(absPath, "git", "commit", "-m", "Initial commit"); err != nil {
-		return fmt.Errorf("failed to create initial commit: %w", err)
-	}
-
-	return nil
+	return warnings, nil
 }
 
+func printWarnings(warnings []string) {
+	if len(warnings) == 0 {
+		return
+	}
+
+	fmt.Println("Project created with warnings:")
+	for _, warning := range warnings {
+		fmt.Printf("  - %s\n", warning)
+	}
+}

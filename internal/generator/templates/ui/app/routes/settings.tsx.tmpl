@@ -1,0 +1,33 @@
+export function meta() {
+	return [
+		{ title: 'Settings' },
+		{
+			name: 'description',
+			content: 'Account and application settings.',
+		},
+	];
+}
+
+export default function Settings() {
+	return (
+		<section className="space-y-6">
+			<header className="space-y-2">
+				<p className="text-sm uppercase tracking-[0.2em] text-muted-foreground">
+					Configuration
+				</p>
+				<h1 className="title">Settings</h1>
+				<p className="max-w-2xl text-muted-foreground">
+					Use this page for account controls, preferences, billing, or any
+					other application configuration.
+				</p>
+			</header>
+
+			<div className="rounded-2xl border border-border bg-card p-6">
+				<h2 className="subtitle">Starter Placeholder</h2>
+				<p className="mt-2 text-sm text-muted-foreground">
+					Swap this out with your real settings forms and management tools.
+				</p>
+			</div>
+		</section>
+	);
+}

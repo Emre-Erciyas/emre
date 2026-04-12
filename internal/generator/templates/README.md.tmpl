@@ -1,1 +1,31 @@
-{{.ProjectName}}
+# {{.ProjectName}}
+
+Generated with `emre`.
+
+## Structure
+
+- `server/`: PocketBase backend
+- `ui/`: React Router frontend
+- `Makefile`: convenience commands for local development
+
+## Getting Started
+
+1. Start the backend:
+
+   ```bash
+   make server-start
+   ```
+
+2. Start the frontend:
+
+   ```bash
+   make ui-dev
+   ```
+
+## Useful Commands
+
+```bash
+make server-test
+make ui-build
+make typegen
+```

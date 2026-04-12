@@ -13,6 +13,15 @@ export function meta() {
 	];
 }
 
+function buildUsername(email: string) {
+	const normalized = email
+		.toLowerCase()
+		.replace(/[^a-z0-9._-]+/g, '-')
+		.replace(/^-+|-+$/g, '');
+
+	return normalized || 'user';
+}
+
 export default function Auth() {
 	const loggedInUser = useUserStore(
 		(state: UserStore): UsersResponse | null => state.loggedInUser
@@ -73,6 +82,7 @@ export default function Auth() {
 
 		const response = await usersRepository.register({
 			email,
+			username: buildUsername(email),
 			password,
 			passwordConfirm,
 			name: email.split('@')[0], // Use email prefix as name

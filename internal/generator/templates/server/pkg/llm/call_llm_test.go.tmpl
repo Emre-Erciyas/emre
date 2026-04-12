@@ -1,16 +1,44 @@
 package llm
 
 import (
+	"os"
 	"strings"
-	"testing"	
+	"testing"
+
 	"github.com/joho/godotenv"
 )
 
-func TestCallLLM(t *testing.T) {
-	err := godotenv.Load("../.env")
-	if err != nil {
-		t.Fatalf("Error loading .env file: %v", err)
+func requiredLLMAPIKey(modelName string) string {
+	switch {
+	case strings.HasPrefix(modelName, "gpt-"), strings.HasPrefix(modelName, "o1-"):
+		return "OPENAI_API_KEY"
+	case strings.HasPrefix(modelName, "claude-"):
+		return "ANTHROPIC_API_KEY"
+	default:
+		return "GEMINI_API_KEY"
 	}
+}
+
+func loadLLMTestEnv(t *testing.T) string {
+	t.Helper()
+
+	_ = godotenv.Load("../.env")
+
+	modelName := os.Getenv("LLM_TEST_CUSTOM_MODEL")
+	if modelName == "" {
+		modelName = "gemini-1.5-pro"
+	}
+
+	requiredKey := requiredLLMAPIKey(modelName)
+	if os.Getenv(requiredKey) == "" {
+		t.Skipf("%s is not set; skipping integration tests", requiredKey)
+	}
+
+	return modelName
+}
+
+func TestCallLLM(t *testing.T) {
+	customModelName := loadLLMTestEnv(t)
 
 	tests := []struct {
 		name      string
@@ -32,7 +60,7 @@ func TestCallLLM(t *testing.T) {
 		{
 			name:      "Simple question with specified model",
 			input:     "What is 3+3? Just give me the number.",
-			modelName: "gemini-1.5-pro",
+			modelName: customModelName,
 			wantErr:   false,
 			check: func(t *testing.T, response string) {
 				if !strings.Contains(response, "6") {
@@ -86,10 +114,7 @@ func TestCallLLM(t *testing.T) {
 }
 
 func TestCallLLMIntegration(t *testing.T) {
-	err := godotenv.Load("../.env")
-	if err != nil {
-		t.Fatalf("Error loading .env file: %v", err)
-	}
+	customModelName := loadLLMTestEnv(t)
 
 	// Test that the API actually returns a response with default model
 	response, err := CallLLM("Say 'Hello, World!' and nothing else.", "", "")
@@ -104,7 +129,7 @@ func TestCallLLMIntegration(t *testing.T) {
 	t.Logf("Response with default model: %s", response)
 
 	// Test with specific model
-	response2, err := CallLLM("Say 'Hello, Custom Model!' and nothing else.", "gemini-1.5-pro", "")
+	response2, err := CallLLM("Say 'Hello, Custom Model!' and nothing else.", customModelName, "")
 	if err != nil {
 		t.Fatalf("CallLLM() with custom model unexpected error: %v", err)
 	}

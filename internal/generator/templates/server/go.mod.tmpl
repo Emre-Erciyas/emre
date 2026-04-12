@@ -3,8 +3,12 @@ module {{.ModuleName}}
 go 1.23.0
 
 require (
-	github.com/joho/godotenv v1.5.1
+{{if .IncludeEmail}}	github.com/emersion/go-imap v1.2.1
+	github.com/emersion/go-message v0.18.2
+{{end}}	github.com/joho/godotenv v1.5.1
 	github.com/pocketbase/pocketbase v0.29.2
+{{if .IncludeLLM}}	github.com/sashabaranov/go-openai v1.41.2
+{{end}}
 )
 
 require (

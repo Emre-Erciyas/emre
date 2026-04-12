@@ -8,11 +8,11 @@ import pb from '../services/pocketbase';
 
 interface CreateUserData {
 	email: string;
+	username: string;
 	password: string;
 	passwordConfirm: string;
 	name?: string;
 	avatar?: File;
-
 }
 
 class UsersRepository extends BaseRepository<UsersRecord, UsersResponse> {
@@ -26,6 +26,7 @@ class UsersRepository extends BaseRepository<UsersRecord, UsersResponse> {
 		try {
 			const formData = new FormData();
 			formData.append('email', userData.email);
+			formData.append('username', userData.username);
 			formData.append('password', userData.password);
 			formData.append('passwordConfirm', userData.passwordConfirm);
 

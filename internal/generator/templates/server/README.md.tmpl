@@ -1,1 +1,37 @@
-Pocketbase!
+# Server
+
+PocketBase backend for `{{.ProjectName}}`.
+
+## Commands
+
+```bash
+go run ./cmd/api serve
+go test ./...
+go mod tidy
+```
+
+## Environment
+
+Optional integrations only run when configured.
+
+### Email
+
+- `EMAIL`
+- `EMAIL_PASSWORD`
+- `IMAP_HOST`
+- `IMAP_PORT`
+- `SMTP_HOST`
+- `SMTP_PORT`
+- `EMAIL_TEST_RECIPIENT` (optional)
+
+### LLM
+
+- `GEMINI_API_KEY`
+- `OPENAI_API_KEY`
+- `ANTHROPIC_API_KEY`
+- `LLM_TEST_CUSTOM_MODEL` (optional)
+
+## Notes
+
+- The generated migrations create a `users` auth collection with `username`, `name`, and `avatar`.
+- Integration tests skip automatically when the required env vars are not present.

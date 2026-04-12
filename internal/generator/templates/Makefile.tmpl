@@ -25,7 +25,7 @@ server-test at:
 	@cd server && go test ./... -v
 {{if .IncludeEmail}}
 server-test-email ate:
-	@cd server && go test ./email -v
+	@cd server && go test ./pkg/email -v
 {{end}}
 
 ui-dev ud:

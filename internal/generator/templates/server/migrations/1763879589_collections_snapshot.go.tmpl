@@ -671,6 +671,20 @@ func init() {
 					{
 						"autogeneratePattern": "",
 						"hidden": false,
+						"id": "text2096628204",
+						"max": 150,
+						"min": 3,
+						"name": "username",
+						"pattern": "^[a-z0-9][a-z0-9._-]*$",
+						"presentable": false,
+						"primaryKey": false,
+						"required": true,
+						"system": false,
+						"type": "text"
+					},
+					{
+						"autogeneratePattern": "",
+						"hidden": false,
 						"id": "text1579384326",
 						"max": 255,
 						"min": 0,
@@ -729,7 +743,8 @@ func init() {
 				"id": "_pb_users_auth_",
 				"indexes": [
 					"CREATE UNIQUE INDEX ` + "`" + `idx_tokenKey__pb_users_auth_` + "`" + ` ON ` + "`" + `users` + "`" + ` (` + "`" + `tokenKey` + "`" + `)",
-					"CREATE UNIQUE INDEX ` + "`" + `idx_email__pb_users_auth_` + "`" + ` ON ` + "`" + `users` + "`" + ` (` + "`" + `email` + "`" + `) WHERE ` + "`" + `email` + "`" + ` != ''"
+					"CREATE UNIQUE INDEX ` + "`" + `idx_email__pb_users_auth_` + "`" + ` ON ` + "`" + `users` + "`" + ` (` + "`" + `email` + "`" + `) WHERE ` + "`" + `email` + "`" + ` != ''",
+					"CREATE UNIQUE INDEX ` + "`" + `idx_username__pb_users_auth_` + "`" + ` ON ` + "`" + `users` + "`" + ` (` + "`" + `username` + "`" + `) WHERE ` + "`" + `username` + "`" + ` != ''"
 				],
 				"listRule": "id = @request.auth.id",
 				"manageRule": null,
@@ -745,7 +760,7 @@ func init() {
 						"avatarURL": "avatar",
 						"id": "",
 						"name": "name",
-						"username": ""
+						"username": "username"
 					}
 				},
 				"otp": {
