@@ -26,7 +26,7 @@ var createCmd = &cobra.Command{
 		reader := bufio.NewReader(cmd.InOrStdin())
 
 		// Interactive prompts for project details
-		projectName := promptString(reader, "Project name (display name, e.g., \"King's Crown\")")
+		projectName := promptString(reader, "Project name (display name, e.g., \"PDF Converter\")")
 		if projectName == "" {
 			return fmt.Errorf("project name cannot be empty")
 		}
