@@ -19,7 +19,7 @@ emre/
 ## Development
 
 - Run `go build -o emre` to rebuild the CLI locally.
-- Template files use the `.tmpl` suffix and are rendered into generated projects without that suffix.
+- Template files use the `.tmpl` suffix and render without that suffix.
 - The currently supported scaffold template is `react`.
 - Optional email and LLM files are conditionally included by `internal/generator/generator.go`.
 
