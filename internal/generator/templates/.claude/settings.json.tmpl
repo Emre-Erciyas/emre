@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/scripts/stop-check.sh",
+            "timeout": 120,
+            "statusMessage": "Running build, test & typecheck..."
+          }
+        ]
+      }
+    ]
+  }
+}

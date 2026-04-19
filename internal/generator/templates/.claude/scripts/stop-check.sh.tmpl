@@ -1,0 +1,51 @@
+#!/bin/bash
+# Stop hook: runs Go build, Go tests, and frontend typecheck.
+# If any check fails, the JSON response asks the agent to continue and fix it.
+
+cd "$(dirname "$0")/../.."
+PROJECT_ROOT="$(pwd)"
+
+ERRORS=""
+
+json_escape() {
+  awk '
+    BEGIN { first = 1 }
+    {
+      gsub(/\\/, "\\\\")
+      gsub(/"/, "\\\"")
+      gsub(/\r/, "\\r")
+      gsub(/\t/, "\\t")
+      if (!first) {
+        printf "\\n"
+      }
+      first = 0
+      printf "%s", $0
+    }
+  '
+}
+
+echo "Running go build..." >&2
+BUILD_OUT=$(cd "$PROJECT_ROOT/server" && go build ./... 2>&1)
+if [ $? -ne 0 ]; then
+  ERRORS+=$'## go build failed:\n'"$BUILD_OUT"$'\n\n'
+fi
+
+echo "Running go test..." >&2
+TEST_OUT=$(cd "$PROJECT_ROOT/server" && go test ./... 2>&1)
+if [ $? -ne 0 ]; then
+  ERRORS+=$'## go test failed:\n'"$TEST_OUT"$'\n\n'
+fi
+
+echo "Running npm run typecheck..." >&2
+TC_OUT=$(cd "$PROJECT_ROOT/ui" && npm run typecheck 2>&1)
+if [ $? -ne 0 ]; then
+  ERRORS+=$'## npm run typecheck failed:\n'"$TC_OUT"$'\n\n'
+fi
+
+if [ -n "$ERRORS" ]; then
+  REASON=$(printf "%s" "$ERRORS" | json_escape)
+  printf '{"decision":"block","reason":"%s"}\n' "$REASON"
+  exit 0
+fi
+
+echo '{}'

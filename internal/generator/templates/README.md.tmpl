@@ -29,3 +29,17 @@ make server-test
 make ui-build
 make typegen
 ```
+
+## Agent Hooks
+
+Claude and Codex are configured to run `go build`, `go test`, and `npm run typecheck` when an agent turn stops.
+
+- Claude uses the committed `.claude/settings.json` config.
+- Codex uses `.codex/hooks.json`. Codex hooks are experimental and require this in `~/.codex/config.toml`:
+
+  ```toml
+  [features]
+  codex_hooks = true
+  ```
+
+Codex currently has hook support disabled on Windows.
