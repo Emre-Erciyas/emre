@@ -8,7 +8,7 @@ import (
 	"strings"
 	"text/template"
 
-	"emre/internal/utils"
+	"github.com/Emre-Erciyas/emre/internal/utils"
 )
 
 //go:embed templates/**/* templates/*

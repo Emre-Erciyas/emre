@@ -2,11 +2,11 @@ package cmd
 
 import (
 	"bufio"
-	"emre/internal/generator"
-	"emre/internal/utils"
 	"fmt"
 	"strings"
 
+	"github.com/Emre-Erciyas/emre/internal/generator"
+	"github.com/Emre-Erciyas/emre/internal/utils"
 	"github.com/spf13/cobra"
 )
 

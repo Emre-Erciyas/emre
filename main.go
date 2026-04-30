@@ -1,8 +1,7 @@
 package main
 
-import "emre/cmd"
+import "github.com/Emre-Erciyas/emre/cmd"
 
 func main() {
 	cmd.Execute()
 }
-

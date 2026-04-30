@@ -1,4 +1,4 @@
-module emre
+module github.com/Emre-Erciyas/emre
 
 go 1.21
 
