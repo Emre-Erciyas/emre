@@ -4,7 +4,7 @@ import type { UserStore } from '@/stores/user_store';
 import { usersRepository } from '@/repositories/user_repository';
 import type { UsersResponse } from '@/types/pocketbase_types';
 import { Navigate } from 'react-router';
-{{if .SimpleFancyAuth}}import LoginPage from '@/components/ui/login_simple';{{else}}import LoginPage from '@/components/ui/login';{{end}}
+import LoginPage from '@/components/ui/login';
 
 export function meta() {
 	return [

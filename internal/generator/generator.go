@@ -150,7 +150,6 @@ func copyTemplateDir(templateDir, destPath string, config ProjectConfig) error {
 			// Skip fancy UI components if simple auth is selected
 			if config.SimpleFancyAuth {
 				if strings.Contains(srcPath, "animated-hero.tsx") ||
-					strings.Contains(srcPath, "components/ui/login.tsx") ||
 					strings.Contains(srcPath, "shimmer_button.tsx") ||
 					strings.Contains(srcPath, "spotlight_card.tsx") {
 					continue
